@@ -1009,7 +1009,7 @@ var SRC = (function(){
     if(m && m[2] && seen.indexOf(v.slice(0, -2)) < 0 && shared.indexOf(v.slice(0, -2)) < 0){ shared.push(v.slice(0, -2)); localStorage.setItem('cc.shared', JSON.stringify(shared.slice(-20))); }
     if(m && m[2] && seen.indexOf(v.slice(0, -2)) >= 0){ VIA_EV = ''; v = v.slice(0, -2); }
   }catch(e){}
-  if(v && !OWN_RE.test(v) && !/^selftest\d{0,4}$/.test(v) && v !== 'share'){ v = 'other'; if(VIA_EV) VIA_EV = 'other'; }
+  if(v && !OWN_RE.test(v) && !/^selftest\d{0,4}$/.test(v) && v !== 'share' && v !== 'home'){ v = 'other'; if(VIA_EV) VIA_EV = 'other'; }
   try{
     if(!v && q && q.get('a')) v = 'aff';
     if(v){ sessionStorage.setItem('cc.src', v); if(v.indexOf('selftest') !== 0) localStorage.setItem('cc.srcl', JSON.stringify({v: v, t: Date.now()})); return viaGroup(v); }
