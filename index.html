@@ -310,7 +310,7 @@ CC.TIGHT = 5;            // CBP checks the 80 days in its batch run after the up
 CC.BLOCK_TYPES = {'08': 'Duty deferral (08)', '09': 'Reconciliation (09)', '21': 'Warehouse (21)', '22': 'Rewarehouse (22)', '23': 'TIB (23)', '47': 'Drawback (47)'};
 CC.WITHDRAWAL_TYPES = {'31': 1, '32': 1, '34': 1, '38': 1};
 CC.ADCVD_TYPES = {'03': 1, '07': 1};   // 34 and 38 are warehouse withdrawals, which CSMS 69127837 says CAPE accepts
-var TYPE_WORDS = [[/re-?warehouse/i, '22'], [/warehouse withdrawal.*(ad|antidumping|countervail)/i, '34'], [/warehouse withdrawal/i, '31'], [/warehouse/i, '21'],
+var TYPE_WORDS = [[/re-?warehouse/i, '22'], [/withdrawal from (a |the )?warehouse.*(ad|antidumping|countervail)/i, '34'], [/withdrawal from (a |the )?warehouse/i, '31'], [/warehouse withdrawal.*(ad|antidumping|countervail)/i, '34'], [/warehouse withdrawal/i, '31'], [/warehouse/i, '21'],
   [/temporary import|\btib\b/i, '23'], [/duty deferral/i, '08'], [/reconciliation/i, '09'], [/drawback/i, '47'], [/antidumping|countervailing|ad\/cvd/i, '03'], [/informal/i, '11'], [/free and dutiable|consumption/i, '01']];
 
 /* ---------- days: integers counted from 1970-01-01, so date math never meets a time zone ---------- */
@@ -403,7 +403,7 @@ CC.fmtIor = function(s){ return s; };   // importer numbers come in several form
 /* ---------- headers ---------- */
 function hnorm(h){ return String(h == null ? '' : h).toLowerCase().replace(/#/g, ' number ').replace(/[^a-z0-9]+/g, ' ').trim(); }
 var FIELDS = [
-  ['entry', function(h){ return (/^(entry|entry summary)( number| no| nbr| num)?$|^entry (summary )?(number|no|nbr)\b|^(customs|cbp|ace|cf ?7501) entry( summary)? (number|no|nbr)$|^entrynumber$/.test(h)) && !/type|date|line|status|port|filer code$|count|total|\d/.test(h); }],
+  ['entry', function(h){ return (/^(entry|entry summary)( number| no| nbr| num)?$|^entry (summary )?(number|no|nbr|id)\b|^(customs|cbp|ace|cf ?7501|7501|import|us) entry( summary)? (number|no|nbr|id)\b|^entrynumber$|^entryno$|^entry id$/.test(h)) && !/type|date|line|status|\bport\b|filer code$|count|total|\d{5}/.test(h); }],
   ['type', function(h){ return /\bentry type\b/.test(h) && !/inbond|in bond/.test(h); }],
   ['status', function(h){ return /^entry summary status( code| description)?$|^summary status$/.test(h); }],
   ['control', function(h){ return /^(entry summary )?control status( code| description)?$/.test(h); }],
@@ -493,9 +493,10 @@ CC.addTable = function(E, rows, name, opts){
     var rowsWith = {}, dataRows = 0; rows.forEach(function(r){ var here = {}; (r || []).forEach(function(v){ var n0 = CC.normEntry(v); if(n0) here[n0.en] = 1; }); if(Object.keys(here).length){ dataRows++; Object.keys(here).forEach(function(k3){ rowsWith[k3] = (rowsWith[k3] || 0) + 1; }); } });
     if(dataRows >= 2) found = found.filter(function(x){ if(rowsWith[x.en] >= 2 && rowsWith[x.en] === dataRows){ note.iorRows = (note.iorRows || 0) + 1; return false; } return true; });   // on every row: an importer number
     found.forEach(function(x){ var e = E[x.en] || (E[x.en] = blankEntry(x.en)); e.sources[name] = 1; if(x.fixed) e.fixed = x.fixed; if(x.loose){ e.loose = true; note.loose++; } });
+    note.bad = CC.missedLines(rows.map(function(r){ return (r || []).join(' '); }).join('\n'), found).map(function(l){ return l.slice(0, 30); });
     note.kind = found.length ? 'list' : 'unknown'; note.entries = found.length; return note;
   }
-  var m = hd.map, seen = {}, occ = {}, prevE = null, touched = {}, pendingFix = {}, headings = [], groupIor = null, groupIorShow = '';
+  var m = hd.map, seen = {}, occ = {}, prevE = null, touched = {}, pendingFix = {}, headings = [], groupIor = null, groupIorShow = '', padded = [];
   var headText = (rows[hd.row] || []).map(hnorm).join('|');
   note.cols = Object.keys(m);
   if(m.claimNo != null && m.claim == null && m.bareStatus != null) m.claim = m.bareStatus;   // CBP's Claim Details: CLAIM_NUMBER, ENTRY_NUMBER, STATUS, ERROR_DESCRIPTION
@@ -539,7 +540,7 @@ CC.addTable = function(E, rows, name, opts){
     note.rows++;
     var e = E[ne.en] || (E[ne.en] = blankEntry(ne.en));
     if(!seen[ne.en]){ seen[ne.en] = 1; note.entries++; }
-    e.sources[name] = 1; if(ne.fixed) e.fixed = ne.fixed; if(!e.raw) e.raw = rt;
+    e.sources[name] = 1; if(ne.fixed){ e.fixed = ne.fixed; if(padded.indexOf(ne.en) < 0) padded.push(ne.en); } if(!e.raw) e.raw = rt;
     if(isResult){
       var err = txt(cell(row, m.error)), st = txt(cell(row, m.claim));
       if(err || st) e.prior.push({error: err, status: st, file: name});
@@ -548,7 +549,7 @@ CC.addTable = function(E, rows, name, opts){
       if(/^accepted\s*\/\s*entry summary updated$|^entry summary updated$/i.test(err)) e.priorAccepted = true;
       continue;
     }
-    if(!isResult) row.forEach(function(v, ci){ if(ci === m.entry) return; var tv = txt(v); if(tv.length > 8 && tv.length < 160 && CBP_ERR.test(tv)) e.prior.push({error: tv, status: '', file: name}); });   // CBP's error wording in a column whose name we didn't know
+    if(!isResult) row.forEach(function(v, ci){ if(ci === m.entry) return; var tv = txt(v); if(tv.length > 8 && tv.length < 160 && CBP_ERR.test(tv) && !/^(no|none|n\/a)\b/i.test(tv)) e.prior.push({error: tv, status: '', file: name}); });   // CBP's error wording in a column whose name we didn't know
     if(aceLike) e.inReport = true;
     if(m.hts != null || m.liq != null || m.liqStatus != null || m.type != null || m.status != null || m.ior != null) e.inData = true;   // seen with data about it (for stale CAPE results)   // ACE's own column names; a hand-made sheet with an HTS or type column isn't trusted with an odd check digit
     e.loose = false;
@@ -616,6 +617,7 @@ CC.addTable = function(E, rows, name, opts){
     }
   }
   /* "no IEEPA line" only counts from a line report that shows Chapter 99 lines at all (per file, not across all files) */
+  if(padded.length >= 3 && padded.filter(function(k){ return CC.digitOk(k); }).length < padded.length / 2) padded.forEach(function(k){ if(E[k]) E[k].padSuspect = true; });   // most don't check: the column is missing check digits, not zeros
   headings.forEach(function(ng){ if(!E[ng.en]){ var e2 = E[ng.en] = blankEntry(ng.en); e2.sources[name] = 1; if(ng.fixed) e2.fixed = ng.fixed; e2.lonely = aceLike || note.filled > 0 || !CC.digitOk(ng.en); note.entries++; note.rows++; } });   // a number alone on its row with no lines under it is just an entry
   if(note.ch99) Object.keys(touched).forEach(function(k2){ E[k2].linesCh99 = true; });
   return note;
@@ -624,6 +626,16 @@ CC.addTable = function(E, rows, name, opts){
 CC.addFound = function(E, found, name){ found.forEach(function(x){ var isNew = !E[x.en], e = E[x.en] || (E[x.en] = blankEntry(x.en)); e.sources[name] = 1; if(x.fixed) e.fixed = x.fixed; if(x.loose){ if(isNew) e.loose = true; } else e.loose = false; }); };
 /* Entry numbers anywhere in pasted text or a table with no recognisable header.
    A line that is only 9 or 10 digits is an entry number whose leading zeros a spreadsheet dropped. */
+/* lines that look like an attempt at an entry number (8+ digits, or a 3-character code then digits) but gave none */
+CC.missedLines = function(text, found){
+  var got = {}; (found || []).forEach(function(x){ got[x.en] = 1; });
+  return String(text || '').split(/\r?\n/).map(function(l){ return l.trim(); }).filter(function(l){
+    if(!l) return false;
+    var u = l.toUpperCase().replace(/[\u2010-\u2015\u2212]/g, '-');
+    if(CC.scanText(u).length) return false;
+    return /[A-Z0-9]{3}[-.\/ ]?\d{5,9}[-.\/ ]?\d?/.test(u) && (u.replace(/\D/g, '').length >= 8);
+  }).slice(0, 200);
+};
 CC.scanText = function(text){
   var out = [], seen = {}, m, s = String(text || '').toUpperCase().replace(/[‐-―−­]/g, '-');
   var re = /(^|[^A-Z0-9-])([A-Z0-9]{3})([- ]?)(\d{7})([- ]?)(\d)(?![A-Z0-9-])/g;
@@ -726,7 +738,7 @@ CC.analyze = function(E, opts){
   var anyCh99 = false, offs = {}, shifted = {};
   Object.keys(E).forEach(function(k){ if(CC.digitOk(k)) return; var f = k.slice(0, 3), o = (+k[10] - CC.checkDigit(k.slice(0, 10)) + 10) % 10; (offs[f] = offs[f] || {})[o] = (offs[f][o] || 0) + 1; });
   var okFiler = {}; Object.keys(E).forEach(function(k){ if(CC.digitOk(k)) okFiler[k.slice(0, 3)] = 1; });
-  Object.keys(offs).forEach(function(f){ var ks = Object.keys(offs[f]); if(ks.length === 1 && offs[f][ks[0]] >= 2 && !okFiler[f]) shifted[f] = +ks[0]; });   // CATAIR Appendix E step 6: +1 ... +9
+  /* no "shifted check digit" guess: a mistyped filer code (B1O for B10) shifts every number by the same amount too (red team r11) */   // CATAIR Appendix E step 6: +1 ... +9
   Object.keys(E).forEach(function(k){ var e = E[k]; if(e.liqSeen) anyLiq = true; if(e.lines) anyLines = true; if(e.ior) anyIor = true; if(e.linesCh99) anyCh99 = true; filers[k.slice(0, 3)] = 1; });
   var noCh99 = anyLines && !anyCh99;   // a line report without a single Chapter 99 line: likely the wrong report (ES-002, or filtered), not 'no IEEPA duty'
   var list = Object.keys(E).sort().map(function(k){
@@ -746,6 +758,7 @@ CC.analyze = function(E, opts){
     if(e.loose) add('block', 'loose', 'This number was picked out of running text, where 11 digits can also be an importer number or a phone number. It is kept out of the upload file (a number ACE can\'t find rejects the whole file). If it is an entry, paste it on a line of its own.');
     var liqDates = Object.keys(e.liqs || {});
     if(e.loose) route = 'verify';
+    if(e.padSuspect){ route = 'verify'; add('block', 'padsuspect', 'This number had only 10 or fewer digits. Most numbers in that column don\'t check out even after putting back a leading zero, so the column is probably missing the check digit, not a zero. Kept out of the upload file: use the full 11-character numbers.'); }
     if(e.lonely && !e.inData){ route = 'verify'; add('block', 'lonely', 'This number sits alone on its row with nothing else, the way a section label (often an importer number) does. Kept out of the upload file until you check it is an entry number.'); }
 
     if(e.priorAccepted){ route = 'filed'; add('info', 'filed', 'Your earlier CAPE result shows this entry accepted. Leave it out, or CBP rejects it as already claimed.'); }
@@ -801,7 +814,7 @@ CC.analyze = function(E, opts){
         protestBy = pfrom + CC.PROTEST;
         iss.forEach(function(it){ if(it.code === 'protest' && it.level === 'block') it.text = 'Protest status "' + e.protest + '". The entry is past CAPE\'s 80 days, so CBP\'s "withdraw the protest and file in CAPE" only applied inside them; the protest may be the route that is left. Don\'t withdraw it; ask whoever filed it.'; });
         add(route === 'late' ? 'block' : 'info', 'late', 'Liquidated ' + CC.fmtDay(eff) + ', ' + days + ' days ago. CAPE only takes entries within 80 days of liquidation; CBP answers "ENTRY SUMMARY IS IN FINAL LIQUIDATION STATUS". Not through CAPE today, unless you are a Court of International Trade plaintiff with a reliquidation order (CAPE Phase 3); CBP lists finally liquidated entries among what it is still evaluating, and the importer class action may open a route.' +
-          (protestBy >= today ? ' The 180-day protest period after ' + (pfrom === eff ? 'liquidation' : 'the reliquidation') + ' (19 U.S.C. 1514) runs to ' + CC.fmtDay(protestBy) + '; ask your broker or a trade attorney whether anything is worth filing.' : ''));
+          (loose.length && !e.liqStatus ? ' Your file has no liquidation status; if that date was only when it was set to liquidate and it was extended, check ACE.' : '') + (protestBy >= today ? ' The 180-day protest period after ' + (pfrom === eff ? 'liquidation' : 'the reliquidation') + ' (19 U.S.C. 1514) runs to ' + CC.fmtDay(protestBy) + '; ask your broker or a trade attorney whether anything is worth filing.' : ''));
       } else if(adcvd){ add('warn', 'adcvd', 'AD/CVD entry, already liquidated. Kept in the file; CBP has said AD/CVD entries belong to later CAPE phases, so this one may come back on its own.'); }
     } else if(state === 'pend'){
       if(eff != null) deadline = eff + CC.WINDOW;
@@ -1522,7 +1535,7 @@ function pasteIn(t){
   if(!rows || note.kind === 'unknown'){
     var found = CC.scanText(t);
     CC.addFound(S.E, found, 'pasted entry numbers');
-    note = {name: 'pasted entry numbers', kind: found.length ? 'list' : 'unknown', entries: found.length, rows: found.length, bad: []};
+    note = {name: 'pasted entry numbers', kind: found.length ? 'list' : 'unknown', entries: found.length, rows: found.length, bad: CC.missedLines(t, found).map(function(l){ return l.slice(0, 30); })};
   }
   S.notes.push(note); trackOnce('paste-used');
   if(note.entries){ trackOnce('tool-start'); uOnce('u-start'); }
