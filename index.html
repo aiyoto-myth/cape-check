@@ -410,7 +410,7 @@ var FIELDS = [
   ['reliq', function(h){ return /reliquidation/.test(h) && /date/.test(h); }],
   ['liqPlan', function(h){ return /liquidation|\bliq\b/.test(h) && /date|\bdt\b/.test(h) && /projected|estimated|\best\b|scheduled|expected|anticipated/.test(h); }],
   ['liq', function(h){ return ((/liquidation|\bliq\b|liquidated/.test(h) && /date|\bdt\b/.test(h)) || /^date liquidated$/.test(h)) && !/reliquidation|extension|suspension|future|cycle|accelerat|reason|update|recon|reconciliation|change|notice|posting|projected|estimated|\best\b|scheduled|expected|anticipated/.test(h); }],
-  ['liqStatus', function(h){ return /liquidation status/.test(h) && !/reliquidation/.test(h); }],
+  ['liqStatus', function(h){ return (/liquidation status/.test(h) || /^liq( status| stat| status code)$/.test(h)) && !/reliquidation/.test(h); }],
   ['protest', function(h){ return /protest status/.test(h) || h === 'protest'; }],
   ['lineNo', function(h){ return /^(entry summary )?line number$|^line (no|nbr|num)$/.test(h); }],   // "Tariff Ordinal" numbers tariffs within a line, not lines
   ['hts', function(h){ return (/\bhts\b|tariff number|harmonized|htsus/.test(h)) && !/description|case related|indicator|ordinal|count|sequence|rate|value|duty|first [246]\b/.test(h); }],
@@ -492,7 +492,7 @@ CC.addTable = function(E, rows, name, opts){
     found.forEach(function(x){ if(whole[x.en]) x.loose = false; });   // a cell holding just the number isn't text from a sentence
     var rowsWith = {}, dataRows = 0; rows.forEach(function(r){ var here = {}; (r || []).forEach(function(v){ var n0 = CC.normEntry(v); if(n0) here[n0.en] = 1; }); if(Object.keys(here).length){ dataRows++; Object.keys(here).forEach(function(k3){ rowsWith[k3] = (rowsWith[k3] || 0) + 1; }); } });
     if(dataRows >= 2) found = found.filter(function(x){ if(rowsWith[x.en] >= 2 && rowsWith[x.en] === dataRows){ note.iorRows = (note.iorRows || 0) + 1; return false; } return true; });   // on every row: an importer number
-    found.forEach(function(x){ var e = E[x.en] || (E[x.en] = blankEntry(x.en)); e.sources[name] = 1; if(x.fixed) e.fixed = x.fixed; if(x.loose){ e.loose = true; note.loose++; } });
+    found.forEach(function(x){ var isNew = !E[x.en], e = E[x.en] || (E[x.en] = blankEntry(x.en)); e.sources[name] = 1; if(x.fixed) e.fixed = x.fixed; if(x.loose && isNew){ e.loose = true; note.loose++; } });
     note.bad = CC.missedLines(rows.map(function(r){ return (r || []).join(' '); }).join('\n'), found).map(function(l){ return l.slice(0, 30); });
     note.kind = found.length ? 'list' : 'unknown'; note.entries = found.length; return note;
   }
@@ -518,7 +518,7 @@ CC.addTable = function(E, rows, name, opts){
       /* grouped exports print the entry number once and leave it blank on its other lines */
       var onlyIor = m.ior != null && row.every(function(v, i){ return i === m.ior || txt(v) === ''; });
       if(onlyIor){ prevE = null; groupIor = CC.normIor(cell(row, m.ior)) || null; groupIorShow = txt(cell(row, m.ior)); note.iorRows = (note.iorRows || 0) + 1; continue; }   // a group label "Importer 41-2638011-00": not part of the entry above
-      if(prevE && others && !isResult && (m.hts == null || txt(cell(row, m.hts)) !== '')){ rawE = prevE; filled = true; }
+      if(prevE && others && !isResult && m.hts != null && txt(cell(row, m.hts)) !== ''){ rawE = prevE; filled = true; }   // only a line report continues an entry on rows without its number
       else continue;
     }
     var rt = txt(rawE);
@@ -573,11 +573,11 @@ CC.addTable = function(E, rows, name, opts){
     else if(lq != null && lr === 4 && m.reliq == null){ if(e.reliq == null || lq > e.reliq) e.reliq = lq; e.reliqRow = true; }   // with no Reliquidation Date column, a Re-liquidated row's date is the reliquidation
     else if(lq != null){ e.liqs[lq] = 1; if(e.liq == null || lq < e.liq) e.liq = lq; }
     else if(txt(lqRaw) !== '') e.liqBad = txt(lqRaw).slice(0, 20);
-    var rl = CC.parseDate(cell(row, m.reliq), true, dmy[m.reliq]); if(rl != null && (e.reliq == null || rl > e.reliq)) e.reliq = rl;
-    var pl = CC.parseDate(cell(row, m.liqPlan), true, dmy[m.liqPlan]); if(pl != null && (e.sched == null || pl > e.sched)){ e.sched = pl; if(!e.liqStatus && m.liqStatus == null){ e.liqStatus = 'Pending Liquidation (from the projected date)'; e.liqStatuses[e.liqStatus] = 1; } }
+    var rl = CC.parseDate(cell(row, m.reliq), true, dmy[m.reliq]); if(rl != null && D1904 && typeof cell(row, m.reliq) === 'number') rl += D1904; if(rl != null && (e.reliq == null || rl > e.reliq)) e.reliq = rl;
+    var pl = CC.parseDate(cell(row, m.liqPlan), true, dmy[m.liqPlan]); if(pl != null && D1904 && typeof cell(row, m.liqPlan) === 'number') pl += D1904; if(pl != null && (e.sched == null || pl > e.sched)){ e.sched = pl; if(!e.liqStatus && m.liqStatus == null){ e.liqStatus = 'Pending Liquidation (from the projected date)'; e.liqStatuses[e.liqStatus] = 1; } }
     if(ls){ e.liqStatuses[ls] = 1; if(!e.liqStatus || liqRank(ls) > liqRank(e.liqStatus)) e.liqStatus = ls; }
     var pr = txt(cell(row, m.protest)); if(pr){ e.protest = pr; e.protests[pr] = 1; }
-    var dt = CC.parseDate(cell(row, m.date), true, dmy[m.date]); if(dt != null && (e.date == null || dt < e.date)) e.date = dt;
+    var dt = CC.parseDate(cell(row, m.date), true, dmy[m.date]); if(dt != null && D1904 && typeof cell(row, m.date) === 'number') dt += D1904; if(dt != null && (e.date == null || dt < e.date)) e.date = dt;
     if(m.hts != null && txt(cell(row, m.hts)) !== ''){
       var hv = cell(row, m.hts), duty = CC.parseMoney(cell(row, m.duty)), val = CC.parseMoney(cell(row, m.value));
       /* the same line read from two files is one line: same entry, same tariff number (first 8 digits), same position among its
@@ -840,6 +840,7 @@ CC.analyze = function(E, opts){
     /* what CBP said last time; a newer report that shows the problem gone wins over it */
     e.prior.forEach(function(p){
       var x = CC.explain(p.error) || CC.explain(p.status);
+      if(!x && (p.error || /reject|error|fail/i.test(p.status))){ if(route === 'ready') route = 'verify'; add('block', 'prior', 'Last upload: "' + (p.error || p.status) + '". We don\'t recognise that CBP message, so the entry is held until you check what it means (your broker or the CBP error list).'); return; }
       if(!x || x.group === 'done') return;
       var said = p.error + ' ' + p.status, has = function(o){ return Object.keys(o || {}).length > 0; };
       var stale = (x.group === 'wait' && rank >= 3) ||
