@@ -503,8 +503,9 @@ CC.addTable = function(E, rows, name, opts){
   var claimFile = m.claimNo != null || (m.claim != null && /claim|cape/.test(hnorm((rows[hd.row] || [])[m.claim])));   // a claim's own status, not a failed file's validation result
   var ctlCode = m.control != null && /code/.test(hnorm((rows[hd.row] || [])[m.control]));
   var dmy = {};   // a date column written day-first (some value's first part is over 12) is read day-first throughout
-  [m.liq, m.reliq, m.date].forEach(function(ci){ if(ci == null) return; for(var r2 = hd.row + 1; r2 < rows.length; r2++){ var mm = /^(\d{1,2})[\/\-](\d{1,2})[\/\-]\d{2,4}(?:[ T].*)?$/.exec(txt(cell(rows[r2] || [], ci))); if(mm && +mm[1] > 12){ dmy[ci] = true; break; } } });
-  if(dmy[m.liq] || dmy[m.reliq] || dmy[m.date]){ note.dayFirst = true; if(m.liq != null && !dmy[m.liq]) note.dateOrderUnsure = true; }   // order is read per column; a liquidation column that can't prove its order next to a day-first one is flagged
+  var mixed = {};
+  [m.liq, m.reliq, m.date].forEach(function(ci){ if(ci == null) return; var a = false, b = false; for(var r2 = hd.row + 1; r2 < rows.length; r2++){ var mm = /^(\d{1,2})[\/\-](\d{1,2})[\/\-]\d{2,4}(?:[ T].*)?$/.exec(txt(cell(rows[r2] || [], ci))); if(mm && +mm[1] > 12) a = true; if(mm && +mm[2] > 12) b = true; } if(a && !b) dmy[ci] = true; if(a && b) mixed[ci] = true; });   // both orders in one column: hand-typed, read cell by cell
+  if(dmy[m.liq] || dmy[m.reliq] || dmy[m.date] || mixed[m.liq]){ note.dayFirst = true; if(m.liq != null && !dmy[m.liq]) note.dateOrderUnsure = true; }   // order is read per column; a liquidation column that can't prove its order next to a day-first one is flagged
   note.kind = isResult ? 'result' : m.hts != null ? 'lines' : (m.liq != null || m.liqStatus != null) ? 'header' : 'list';
   var hasLiq = m.liq != null || m.liqStatus != null || m.liqPlan != null;
   var aceLike = /(^|\|)entry summary number(\||$)/.test(headText) && /(^|\|)(hts number full|liquidation status|entry type code|line tariff duty amount)(\||$)/.test(headText);
@@ -615,7 +616,7 @@ CC.addTable = function(E, rows, name, opts){
     }
   }
   /* "no IEEPA line" only counts from a line report that shows Chapter 99 lines at all (per file, not across all files) */
-  headings.forEach(function(ng){ if(!E[ng.en]){ var e2 = E[ng.en] = blankEntry(ng.en); e2.sources[name] = 1; if(ng.fixed) e2.fixed = ng.fixed; e2.lonely = true; note.entries++; note.rows++; } });   // a number alone on its row with no lines under it is just an entry
+  headings.forEach(function(ng){ if(!E[ng.en]){ var e2 = E[ng.en] = blankEntry(ng.en); e2.sources[name] = 1; if(ng.fixed) e2.fixed = ng.fixed; e2.lonely = aceLike || note.filled > 0 || !CC.digitOk(ng.en); note.entries++; note.rows++; } });   // a number alone on its row with no lines under it is just an entry
   if(note.ch99) Object.keys(touched).forEach(function(k2){ E[k2].linesCh99 = true; });
   return note;
 };
@@ -634,7 +635,7 @@ CC.scanText = function(text){
     if(!dashed){
       var before = s.slice(Math.max(ls0, m.index - 24), m.index + m[1].length);   // same line only
       if(/^\d+$/.test(m[2]) && !m[3] && !m[5] && /\b(IOR|IMPORTER|EIN|TAX ?ID|PHONE|TEL|FAX|ACCOUNT)\b/.test(before)) continue;
-      var atStart = s.slice(ls0, m.index + m[1].length).trim() === '' && !(!m[3] !== !m[5]);   // first thing on its line (a table copied as text)
+      var atStart = /^\s*(\d{1,3}[.)]|[-*\u2022])?\s*$/.test(s.slice(ls0, m.index + m[1].length)) && !(!m[3] !== !m[5]);   // first thing on its line, or after a list number or bullet
       var onlyNumbers = line.replace(/[A-Z0-9]{3}[- ]?\d{7}[- ]?\d/g, '').replace(/[\s,;\t|]/g, '') === '';   // a line that is just a list of numbers
       if(!atStart && !onlyNumbers) ne.loose = true;   // inside a sentence (an invoice or air waybill number looks alike): kept out until checked
     }
@@ -799,7 +800,7 @@ CC.analyze = function(E, opts){
         var pfrom = e.reliq != null && e.reliq > eff ? e.reliq : eff;
         protestBy = pfrom + CC.PROTEST;
         iss.forEach(function(it){ if(it.code === 'protest' && it.level === 'block') it.text = 'Protest status "' + e.protest + '". The entry is past CAPE\'s 80 days, so CBP\'s "withdraw the protest and file in CAPE" only applied inside them; the protest may be the route that is left. Don\'t withdraw it; ask whoever filed it.'; });
-        add(route === 'late' ? 'block' : 'info', 'late', 'Liquidated ' + CC.fmtDay(eff) + ', ' + days + ' days ago. CAPE only takes entries within 80 days of liquidation; CBP answers "ENTRY SUMMARY IS IN FINAL LIQUIDATION STATUS". Not through CAPE unless you are a Court of International Trade plaintiff with a reliquidation order (CAPE Phase 3).' +
+        add(route === 'late' ? 'block' : 'info', 'late', 'Liquidated ' + CC.fmtDay(eff) + ', ' + days + ' days ago. CAPE only takes entries within 80 days of liquidation; CBP answers "ENTRY SUMMARY IS IN FINAL LIQUIDATION STATUS". Not through CAPE today, unless you are a Court of International Trade plaintiff with a reliquidation order (CAPE Phase 3); CBP lists finally liquidated entries among what it is still evaluating, and the importer class action may open a route.' +
           (protestBy >= today ? ' The 180-day protest period after ' + (pfrom === eff ? 'liquidation' : 'the reliquidation') + ' (19 U.S.C. 1514) runs to ' + CC.fmtDay(protestBy) + '; ask your broker or a trade attorney whether anything is worth filing.' : ''));
       } else if(adcvd){ add('warn', 'adcvd', 'AD/CVD entry, already liquidated. Kept in the file; CBP has said AD/CVD entries belong to later CAPE phases, so this one may come back on its own.'); }
     } else if(state === 'pend'){
@@ -846,7 +847,10 @@ CC.analyze = function(E, opts){
         else if(x.group === 'never') route = route === 'none' ? 'none' : 'blocked';
       }
     });
-    if(Object.keys(e.iors || {}).length > 1){
+    function iorBase(k){ return k.length === 9 ? k : k.length === 10 ? ('0' + k).slice(0, 9) : k.slice(0, 9); }   // EIN without suffix, or with the leading zero dropped
+    var iorBases = {}; Object.keys(e.iors || {}).forEach(function(k){ iorBases[iorBase(k)] = 1; });
+    if(Object.keys(e.iors || {}).length > 1 && Object.keys(iorBases).length === 1) add('info', 'iorform', 'Your files write the importer number in different ways (' + Object.keys(e.iors).join(' / ') + '); they are read as the same importer' + (e.iorAce ? ', as the ACE report writes it' : '') + '.');
+    else if(Object.keys(e.iors || {}).length > 1){
       if(route === 'ready' || route === 'fix') route = 'verify';
       add('block', 'iormix', 'Your files give this entry different importer numbers (' + Object.keys(e.iors).join(' / ') + '). An entry in the wrong importer\'s file gets that whole file rejected ("Account Mismatch"), so it is kept out until the number is checked in ACE.');
     }
@@ -954,7 +958,7 @@ CC.brokerEmail = function(res, who){
   lines.push('Hello,', '');
   lines.push('I checked our IEEPA entries for a CAPE refund declaration' + (who ? ' (' + who + ')' : '') + '. Here is where they stand as of ' + CC.fmtDay(s.today) + ':', '');
   if(s.routes.ready){
-    var nx = ens('ready').filter(function(x){ return x.daysLeft != null; });
+    var nx = ens('ready').filter(function(x){ return x.daysLeft != null && x.liquidated; });
     lines.push((n++) + '. Ready for CAPE now: ' + s.routes.ready + ' entr' + (s.routes.ready === 1 ? 'y' : 'ies') + (s.duty.ready ? ', ' + CC.money(s.duty.ready) + ' IEEPA duty' + (L.filter(function(x){ return x.route === 'ready' && x.duty == null; }).length ? ' on the ' + L.filter(function(x){ return x.route === 'ready' && x.duty != null; }).length + ' whose tariff lines were in my report' : '') : '') + '. The upload file' + (s.files.length > 1 ? 's are' : ' is') + ' attached (' + s.files.length + ' CSV, "Entry Number" column, split by ' + (s.by === 'filer' ? 'filer code' : 'importer number') + ').');
     if(nx.length) lines.push('   ' + nx.length + ' of them are already liquidated; the first 80-day line is ' + CC.fmtDay(nx[0].deadline) + ' (' + CC.fmtEntry(nx[0].en) + ').');
     if(s.noIorFile) lines.push('   One file holds entries my report didn\'t give an importer number for; if they belong to different importers, it has to be split before upload.');
@@ -1406,7 +1410,7 @@ function renderFiles(){
   S.notes.forEach(function(n){
     var k = {lines: 'HTS lines', header: 'Liquidation', result: 'CAPE result', list: 'Entry numbers', unknown: 'Not read', unread: 'Not read'}[n.kind] || n.kind;
     h += '<li><span class="kind">' + esc(k) + '</span><b>' + esc(n.name) + '</b>: ' + (n.kind === 'unread' ? '<span class="err">' + esc(n.why) + '</span>' : n.kind === 'unknown' ? '<span class="err">No "Entry Summary Number" column and no entry numbers found.</span>' : n.entries + ' entr' + (n.entries === 1 ? 'y' : 'ies') + (n.rows && n.rows !== n.entries ? ' from ' + n.rows + ' rows' : '')) +
-         (n.filled ? ' · ' + n.filled + ' rows without an entry number were read as the entry above them' : '') + (n.iorRows ? ' · ' + n.iorRows + ' importer-number rows skipped' : '') + (n.labelRows ? ' · ' + n.labelRows + ' heading rows (an entry number with nothing else) read as group headings' : '') + (n.loose ? ' · ' + n.loose + ' numbers picked out of text, kept out of the file until checked' : '') + (n.dateOrderUnsure ? ' · <span class="err">some dates in this file are written day-first; liquidation dates that could be read either way are flagged</span>' : '') + (n.dupLines ? ' · ' + n.dupLines + ' lines already read from another file, counted once' : '') +
+         (n.filled ? ' · ' + n.filled + ' rows without an entry number were read as the entry above them' : '') + (n.iorRows ? ' · ' + n.iorRows + ' importer-number rows skipped' : '') + (n.labelRows ? ' · ' + n.labelRows + ' heading rows (an entry number with nothing else) read as group headings' : '') + (n.loose ? ' · ' + n.loose + ' numbers picked out of text, kept out of the file until checked' : '') + (n.dayFirst ? ' · <span class="err">some dates in this file are written day-first' + (n.dateOrderUnsure ? '; liquidation dates that could be read either way are flagged' : '') + '</span>' : '') + (n.dupLines ? ' · ' + n.dupLines + ' lines already read from another file, counted once' : '') +
          (n.bad && n.bad.length ? ' <span class="err">· ' + n.bad.length + ' not read as entry numbers: <span class="bad-list">' + n.bad.slice(0, 5).map(esc).join(', ') + (n.bad.length > 5 ? '…' : '') + '</span></span>' : '') + '</li>';
   });
   if(S.big) h += '<li class="err">This check is too big to keep in the browser (over ' + SAVE_MAX.toLocaleString('en-US') + ' entries). Download your files now; next time, drop the reports again.</li>';
