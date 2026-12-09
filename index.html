@@ -153,7 +153,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
   .t,.deliver,table.ents{box-shadow:none}
   .printhead{display:block!important}
   .ents tr{page-break-inside:avoid}
-  .ents{font-size:9pt} .ents td:last-child{width:46%} .ents td small{display:none}
+  table.ents{table-layout:fixed;font-size:8.5pt} .ents th:nth-child(1){width:17%} .ents th:nth-child(2){width:12%} .ents th:nth-child(3){width:11%} .ents th:nth-child(4){width:11%} .ents th:nth-child(5){width:9%} .ents th:nth-child(6){width:40%} .ents td{padding:4px} .iss li{margin:1px 0}
 }
 .printhead{display:none}
 </style>
@@ -163,7 +163,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
 <main>
 <section class="hero"><div class="wrap">
   <h1>Your IEEPA refund file, checked before CBP sees it.</h1>
-  <p class="lede">Drop the ES-003 report you pulled from ACE. You get the CAPE upload file, every entry sorted by its 80-day deadline, and the entries your report shows CBP would reject, each with the reason from CBP's own error list. Nothing leaves your browser.</p>
+  <p class="lede">Drop the ES-003 report you pulled from ACE. You get the CAPE upload file, every entry sorted by its 80-day deadline, and the entries your report shows CBP would reject, each with the reason (CBP's own error list wherever it applies). Your entry data never leaves your browser.</p>
   <div class="cut" id="cut">
     <div class="stamp" id="cutStamp">CAPE<b>80 days</b></div>
     <p>Today CAPE takes entries that are unliquidated or liquidated on or after <span class="mono" id="cutDay">…</span>. Entries liquidated before that are out of CAPE, and the line moves forward one day every day.</p>
@@ -482,7 +482,7 @@ CC.addTable = function(E, rows, name){
     found.forEach(function(x){ var e = E[x.en] || (E[x.en] = blankEntry(x.en)); e.sources[name] = 1; if(x.fixed) e.fixed = x.fixed; if(x.loose){ e.loose = true; note.loose++; } });
     note.kind = found.length ? 'list' : 'unknown'; note.entries = found.length; return note;
   }
-  var m = hd.map, seen = {}, occ = {}, prevE = null, touched = {};
+  var m = hd.map, seen = {}, occ = {}, prevE = null, touched = {}, pendingFix = {};
   var headText = (rows[hd.row] || []).map(hnorm).join('|');
   note.cols = Object.keys(m);
   if(m.claimNo != null && m.claim == null && m.bareStatus != null) m.claim = m.bareStatus;   // CBP's Claim Details: CLAIM_NUMBER, ENTRY_NUMBER, STATUS, ERROR_DESCRIPTION
@@ -490,7 +490,7 @@ CC.addTable = function(E, rows, name){
   var claimFile = m.claimNo != null || (m.claim != null && /claim|cape/.test(hnorm((rows[hd.row] || [])[m.claim])));   // a claim's own status, not a failed file's validation result
   var ctlCode = m.control != null && /code/.test(hnorm((rows[hd.row] || [])[m.control]));
   var dmy = {};   // a date column written day-first (some value's first part is over 12) is read day-first throughout
-  [m.liq, m.reliq, m.date].forEach(function(ci){ if(ci == null) return; for(var r2 = hd.row + 1; r2 < rows.length; r2++){ var mm = /^(\d{1,2})[\/\-](\d{1,2})[\/\-]\d{2,4}$/.exec(txt(cell(rows[r2] || [], ci))); if(mm && +mm[1] > 12){ dmy[ci] = true; break; } } });
+  [m.liq, m.reliq, m.date].forEach(function(ci){ if(ci == null) return; for(var r2 = hd.row + 1; r2 < rows.length; r2++){ var mm = /^(\d{1,2})[\/\-](\d{1,2})[\/\-]\d{2,4}(?:[ T].*)?$/.exec(txt(cell(rows[r2] || [], ci))); if(mm && +mm[1] > 12){ dmy[ci] = true; break; } } });
   note.kind = isResult ? 'result' : m.hts != null ? 'lines' : (m.liq != null || m.liqStatus != null) ? 'header' : 'list';
   var hasLiq = m.liq != null || m.liqStatus != null;
   for(var r = hd.row + 1; r < rows.length; r++){
@@ -507,8 +507,13 @@ CC.addTable = function(E, rows, name){
     if(!filled && /total|grand|count|report|^end of/i.test(rt)){ note.totals++; prevE = null; continue; }
     if(!filled && /^\d{2}-\d{7}-[A-Z0-9]{2}$/i.test(rt)){ note.iorRows = (note.iorRows || 0) + 1; prevE = null; continue; }   // an importer number, not an entry
     /* in a line report every real row has a tariff number; one with nothing but a number in the entry column is a section label */
-    if(!filled && m.hts != null && !others){ note.labelRows = (note.labelRows || 0) + 1; prevE = null; continue; }
-    var ne = filled ? {en: rawE, fixed: ''} : CC.normEntry(rawE);
+    if(!filled && m.hts != null && !others){
+      var ng = CC.normEntry(rawE);
+      if(ng){ prevE = ng.en; pendingFix[ng.en] = ng.fixed; }   // a group heading: the rows under it (entry column blank) belong to it
+      else prevE = null;
+      note.labelRows = (note.labelRows || 0) + 1; continue;
+    }
+    var ne = filled ? {en: rawE, fixed: pendingFix[rawE] || ''} : CC.normEntry(rawE);
     if(!ne){ if(rt.replace(/[^A-Za-z0-9]/g, '').length >= 6 && note.bad.length < 200) note.bad.push(rt.slice(0, 30)); prevE = null; continue; }
     if(filled) note.filled++;
     prevE = ne.en;
@@ -537,6 +542,7 @@ CC.addTable = function(E, rows, name){
        among dates on rows that say liquidated, the earliest is the original liquidation, which CBP counts from */
     if(lq != null && lr >= 0 && lr <= 2){ if(e.sched == null || lq > e.sched) e.sched = lq; }
     else if(lq != null && lr < 0 && m.liqStatus == null){ e.liqsLoose[lq] = 1; }
+    else if(lq != null && lr === 4 && m.reliq == null){ if(e.reliq == null || lq > e.reliq) e.reliq = lq; e.reliqRow = true; }   // with no Reliquidation Date column, a Re-liquidated row's date is the reliquidation
     else if(lq != null){ e.liqs[lq] = 1; if(e.liq == null || lq < e.liq) e.liq = lq; }
     else if(txt(lqRaw) !== '') e.liqBad = txt(lqRaw).slice(0, 20);
     var rl = CC.parseDate(cell(row, m.reliq), true, dmy[m.reliq]); if(rl != null && (e.reliq == null || rl > e.reliq)) e.reliq = rl;
@@ -547,10 +553,19 @@ CC.addTable = function(E, rows, name){
       var hv = cell(row, m.hts), duty = CC.parseMoney(cell(row, m.duty)), val = CC.parseMoney(cell(row, m.value));
       /* the same line read from two files is one line: same entry, same tariff number (first 8 digits), same position among its
          lines with that number. Amounts are not part of the key, so a corrected amount doesn't count twice (the first read wins). */
-      var h8 = txt(hv).replace(/\D/g, '').slice(0, 8);
-      occ[ne.en + '|' + h8] = (occ[ne.en + '|' + h8] || 0) + 1;
-      var lk = h8 + '#' + occ[ne.en + '|' + h8];
-      if(e.lineKeys[lk] != null){ note.dupLines++; if(duty != null && e.lineKeys[lk] !== '' && Math.abs(+e.lineKeys[lk] - duty) > 0.005) e.dutyConflict = true; continue; }
+      var h8 = txt(hv).replace(/\D/g, '').slice(0, 8), lno = txt(cell(row, m.lineNo));
+      occ[ne.en + '|' + lno + '|' + h8] = (occ[ne.en + '|' + lno + '|' + h8] || 0) + 1;
+      var lk = (lno ? 'L' + lno + '|' : '') + h8 + '#' + occ[ne.en + '|' + lno + '|' + h8];
+      if(e.lineKeys[lk] != null){
+        note.dupLines++;
+        var old = e.lineKeys[lk];
+        if(duty != null && (old === '' || Math.abs(+old - duty) > 0.005)){   // the same line again with another amount: the file read later wins (a newer export, a correction)
+          if(old !== '' && htsKind(hv) === 'ieepa') e.ieepaDuty += duty - (+old); else if(old === '' && htsKind(hv) === 'ieepa'){ e.ieepaDuty += duty; e.dutyKnown = true; }
+          if(old !== '') e.dutyConflict = true;
+          e.lineKeys[lk] = String(duty);
+        }
+        continue;
+      }
       e.lineKeys[lk] = duty == null ? '' : String(duty);
       e.lines++; touched[ne.en] = 1;
       var k = htsKind(hv);
@@ -576,14 +591,17 @@ CC.scanText = function(text){
   while((m = re.exec(s))){
     if(m[3] !== m[5]) continue;   // dashes in both places or neither
     var ne = CC.normEntry(m[2] + m[4] + m[6]); if(!ne || seen[ne.en]) continue;
-    var before = s.slice(Math.max(0, m.index - 24), m.index + m[1].length);
-    if(/IOR|IMPORTER|EIN|TAX ?ID|PHONE|TEL|FAX|ACCOUNT/.test(before)) continue;   // an importer number or phone, not an entry
-    var line = s.slice(s.lastIndexOf('\n', m.index) + 1, (s.indexOf('\n', m.index + 1) + 1 || s.length + 1) - 1).trim();
-    /* 11 plain digits inside a sentence could be anything (an importer number, a phone); on a line of their own they're an entry */
-    if(!m[3] && /^\d+$/.test(m[2]) && line.replace(/[^A-Z0-9]/g, '') !== ne.en) ne.loose = true;
+    var ls0 = s.lastIndexOf('\n', m.index) + 1, line = s.slice(ls0, (s.indexOf('\n', m.index + 1) + 1 || s.length + 1) - 1).trim();
+    var plain = !m[3] && /^\d+$/.test(m[2]);   // 11 digits, no dashes: could also be an importer number or a phone
+    if(plain){
+      var before = s.slice(Math.max(ls0, m.index - 24), m.index + m[1].length);   // same line only
+      if(/IOR|IMPORTER|EIN|TAX ?ID|PHONE|TEL|FAX|ACCOUNT/.test(before)) continue;
+      if(line.replace(/[^A-Z0-9]/g, '') !== ne.en) ne.loose = true;   // inside a sentence: kept out of the file until checked
+    }
     seen[ne.en] = 1; out.push(ne);
   }
-  s.split(/\r?\n/).forEach(function(l){ var t = l.trim(); if(/^\d{9,10}$/.test(t)){ var ne = CC.normEntry(t); if(ne && !seen[ne.en]){ seen[ne.en] = 1; out.push(ne); } } });
+  /* a line of only 9 or 10 digits may be an entry number that lost its leading zeros, or a phone, an EIN, a tariff number: kept out of the file until checked */
+  s.split(/\r?\n/).forEach(function(l){ var t = l.trim(); if(/^\d{9,10}$/.test(t)){ var ne = CC.normEntry(t); if(ne && !seen[ne.en]){ ne.loose = true; seen[ne.en] = 1; out.push(ne); } } });
   return out;
 };
 /* a pasted block copied from a spreadsheet (tabs) becomes a table; anything else is a list of entry numbers */
@@ -676,7 +694,7 @@ CC.analyze = function(E, opts){
       if(loose.length > 1) add('warn', 'conflict', 'Your files show ' + loose.length + ' liquidation dates and no liquidation status (' + loose.map(function(x){ return CC.fmtDay(x); }).join(' / ') + '). An earlier one may only be a date it was set to liquidate, so the latest is used and the entry is kept in the file; check ACE.');
     }
     if(rank === 4 && eff != null && e.reliq == null && !loose.length) add('warn', 'reliq', 'Status "' + e.liqStatus + '": the date in your file may be the reliquidation. CBP counts the 80 days from the original liquidation, which could be earlier; check ACE.');
-    if(e.dutyConflict) add('warn', 'conflict', 'Your files show different IEEPA duty for the same line (a correction in between?). The first file read is used for the amount; it doesn\'t change what goes in the upload file.');
+    if(e.dutyConflict) add('warn', 'conflict', 'Your files show different IEEPA duty for the same line (a correction in between?). The amount from the file read last is used; check it against ACE.');
     if(e.loose) add('block', 'loose', 'This number was picked out of running text, where 11 digits can also be an importer number or a phone number. It is kept out of the upload file (a number ACE can\'t find rejects the whole file). If it is an entry, paste it on a line of its own.');
     var liqDates = Object.keys(e.liqs || {});
     if(e.loose) route = 'verify';
@@ -701,8 +719,7 @@ CC.analyze = function(E, opts){
       set('none');
       add('block', 'noieepa', e.s122Lines ? 'Only 9903.03 lines (Section 122 and other non-IEEPA duties), which CAPE doesn\'t refund.' : 'No IEEPA line (9903.01 / 9903.02) on this entry: CBP would answer "NO IEEPA HTS ON ENTRY".');
     } else if(e.ieepaLines && e.dutyKnown && Math.abs(e.ieepaDuty) < 0.005){
-      set('none');
-      add('info', 'zero', 'IEEPA lines are on the entry but carry $0.00 duty (an exemption code), so there is nothing to refund.');
+      add('warn', 'zero', 'The IEEPA lines in your file carry $0.00 duty (an exemption code, or a line not in this export). Kept in the file: CBP only asks for an IEEPA line, and if nothing is owed nothing is lost.');
     }
     if(e.ch99Value > 0) add('warn', 'value', 'A Chapter 99 line shows a goods value of ' + CC.money(e.ch99Value) + '. CBP\'s error list rejects any value above $0.00 on a Chapter 99 line ("VALUE NOT ALLOWED ON HTS"). It stays in the file (only this entry would come back), but ask your broker to correct the line.');
     if(e.s122Lines && e.ieepaLines) add('info', 's122', '9903.03 lines on this entry (Section 122 and other non-IEEPA duties) are not refunded through CAPE; only the IEEPA lines are.');
@@ -781,11 +798,19 @@ CC.analyze = function(E, opts){
       }
     });
     if(!CC.digitOk(e.en)){
-      if(route === 'ready') route = 'verify';
-      add(route === 'verify' ? 'block' : 'warn', 'digit', 'The last digit doesn\'t match the check digit CBP\'s formula gives (' + CC.checkDigit(e.en.slice(0, 10)) + '). Usually a typo. It is kept out of the upload file: a number ACE can\'t find gets the whole file rejected. Compare it with the 7501, fix it and drop the file again (a few high-volume filers are allowed a shifted check digit; if yours is one, upload it as it is).');
+      /* a number that came out of an ACE report exists in ACE (some high-volume filers are allowed a shifted check digit): warn only.
+         One that was typed, pasted or came from a list may be a typo, and a number ACE can't find rejects the whole file: kept out. */
+      if(e.inReport && !e.fixed) add('warn', 'digit', 'The last digit isn\'t the check digit CBP\'s formula gives (' + CC.checkDigit(e.en.slice(0, 10)) + '). It came from your ACE report, so it is kept in the file (some high-volume filers are allowed a shifted check digit); if the report was edited by hand, compare it with the 7501.');
+      else {
+        if(route === 'ready') route = 'verify';
+        add(route === 'verify' ? 'block' : 'warn', 'digit', 'The last digit doesn\'t match the check digit CBP\'s formula gives (' + CC.checkDigit(e.en.slice(0, 10)) + '). Usually a typo. It is kept out of the upload file: a number ACE can\'t find gets the whole file rejected. Compare it with the 7501, fix it and drop it again (a few high-volume filers are allowed a shifted check digit; if yours is one, add it to the file by hand).');
+      }
     }
     if(e.fixed === 'zeros') add('info', 'zeros', 'A spreadsheet had dropped the leading zeros of the filer code; restored to ' + CC.fmtEntry(e.en) + (CC.digitOk(e.en) ? ' (the check digit matches).' : '.'));
     var left = deadline != null && state === 'liq' && (reliqIn || today - eff <= CC.WINDOW) ? deadline - today : null;
+    /* "pending" with its set date already past: the export is older than that date and it most likely liquidated on it; the
+       80 days from that date are shown as the line to plan by */
+    if(left == null && state === 'pend' && eff != null && eff <= today && deadline != null && deadline >= today){ left = deadline - today; add('info', 'estline', 'If it liquidated on ' + CC.fmtDay(eff) + ' as set, CAPE closes for it after ' + CC.fmtDay(deadline) + '.'); }
     if(left != null && (route === 'ready' || route === 'fix' || route === 'verify' || route === 'wait')){
       if(left <= CC.TIGHT) add('block', 'soon', 'CAPE closes for this entry after ' + CC.fmtDay(deadline) + ' (' + (left === 0 ? 'today is the last day' : left + ' day' + (left === 1 ? '' : 's') + ' left') + '). CBP checks the 80 days when it validates the batch, after the upload, so ' + (route === 'ready' ? 'upload today.' : 'this can\'t wait.'));
       else if(left <= CC.URGENT) add('warn', 'soon', 'CAPE closes for this entry after ' + CC.fmtDay(deadline) + ' (' + left + ' days left).' + (route === 'ready' ? ' Upload it first.' : ' What holds it up has to be sorted out before then.'));
@@ -813,6 +838,7 @@ CC.analyze = function(E, opts){
     }
   });
   sum.files = CC.files(list, 'ready');
+  sum.noIorFile = by === 'ior' && anyIor && sum.files.some(function(f){ return !f.key; });   // some entries have no importer number: that file may mix importers
   sum.fixFiles = CC.files(list, 'fix');
   return {list: list, sum: sum};
 };
@@ -850,7 +876,7 @@ function fold(line){
 CC.ics = function(list, today, stamp){
   var by = {}, ev = [];
   list.forEach(function(x){
-    if((x.route === 'ready' || x.route === 'fix' || x.route === 'verify' || x.route === 'wait') && x.daysLeft != null){ var kk = x.deadline + '|' + (x.key || ''); (by[kk] = by[kk] || []).push(x); }
+    if((x.route === 'ready' || x.route === 'fix' || x.route === 'verify' || x.route === 'wait') && (x.daysLeft != null || (x.deadline != null && x.deadline >= today))){ var kk = x.deadline + '|' + (x.key || ''); (by[kk] = by[kk] || []).push(x); }
   });
   Object.keys(by).sort().forEach(function(d){
     var g = by[d], n = +d.split('|')[0], who = d.split('|')[1], ens = g.map(function(x){ return CC.fmtEntry(x.en); }), duty = g.reduce(function(s, x){ return s + (x.duty || 0); }, 0);
@@ -876,6 +902,7 @@ CC.brokerEmail = function(res, who){
     var nx = ens('ready').filter(function(x){ return x.daysLeft != null; });
     lines.push((n++) + '. Ready for CAPE now: ' + s.routes.ready + ' entr' + (s.routes.ready === 1 ? 'y' : 'ies') + (s.duty.ready ? ', ' + CC.money(s.duty.ready) + ' IEEPA duty' : '') + '. The upload file' + (s.files.length > 1 ? 's are' : ' is') + ' attached (' + s.files.length + ' CSV, "Entry Number" column, split by ' + (s.by === 'filer' ? 'filer code' : 'importer number') + ').');
     if(nx.length) lines.push('   ' + nx.length + ' of them are already liquidated; the first 80-day line is ' + CC.fmtDay(nx[0].deadline) + ' (' + CC.fmtEntry(nx[0].en) + ').');
+    if(s.noIorFile) lines.push('   One file holds entries my report didn\'t give an importer number for; if they belong to different importers, it has to be split before upload.');
     if(s.by === 'ior' && s.filers.length > 1) lines.push('   If you upload from your broker account: these files are split by importer number and mix filer codes (' + s.filers.join(', ') + '); I can send them split by filer code instead.');
     lines.push('   Could you upload ' + (s.files.length > 1 ? 'them' : 'it') + ' in CAPE for us, or tell me if we should do it from our own ACE account?', '');
   }
@@ -1006,7 +1033,7 @@ function track(name){
   try{
     if(SELFTEST){ if(name.indexOf('via-') !== 0) name = name + '.' + SRC; QUEUE.push(name); drain(); return; }
     if(SRC && FUNNEL_EV[name]) QUEUE.push(name + '.' + SRC);
-    QUEUE.push(name); drain();
+    QUEUE.push(name); persistQ(); drain();
   }catch(e){}
 }
 /* One hit every 700 ms; the first waits 1.5 s after count.js is ready (GoatCounter drops more than ~4/s per visitor). */
@@ -1015,17 +1042,39 @@ function drain(){
   if(!(window.goatcounter && window.goatcounter.count)){ SENDING = true; setTimeout(function(){ SENDING = false; drain(); }, 400); return; }
   if(!GC_READY){ GC_READY = Date.now(); }
   if(Date.now() - GC_READY < 1500){ SENDING = true; setTimeout(function(){ SENDING = false; drain(); }, 1500 - (Date.now() - GC_READY)); return; }
-  var n = QUEUE.shift(); SENDING = true;
+  if(adopted()) return;
+  var n = QUEUE.shift(); SENDING = true; persistQ();
   try{ window.goatcounter.count({path: n, title: n, event: true}); if(PERSIST[n]) onceMark(n); sentSize(n); }catch(e){}
   setTimeout(function(){ SENDING = false; drain(); }, 700);
 }
-/* hits still queued when the tab closes are kept for 30 minutes and sent on the next load (r1b #2) */
-function keepQueue(){ if(SELFTEST || !QUEUE.length) return; try{ var o = JSON.parse(localStorage.getItem('cc.q') || 'null'), q = o && Date.now() - o.t < 30 * 60000 && Array.isArray(o.q) ? o.q : []; localStorage.setItem('cc.q', JSON.stringify({t: Date.now(), q: q.concat(QUEUE).slice(0, 120)})); QUEUE_KEPT = QUEUE.length; }catch(e){} }
-var QUEUE_KEPT = 0;
-window.addEventListener('pagehide', keepQueue);
-document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'hidden') keepQueue(); else if(QUEUE_KEPT){ try{ localStorage.removeItem('cc.q'); }catch(e){} QUEUE_KEPT = 0; } });   // phones switch apps without a pagehide
+/* Hits not sent yet are mirrored in localStorage under this tab's own key (cc.q.<tab>), rewritten on every change, so nothing is
+   kept twice. A tab that is gone (marked on pagehide, or silent for 2 minutes) leaves its key behind; the next page load takes it
+   over and deletes it. If a tab finds its own key taken over, it drops its queue instead of sending the same hits again. (r4b #1) */
+var TAB = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), QKEY = 'cc.q.' + TAB, QSAVED = false;
+function persistQ(dead){
+  if(SELFTEST) return;
+  try{ if(QUEUE.length){ localStorage.setItem(QKEY, JSON.stringify({t: Date.now(), dead: !!dead, q: QUEUE.slice(0, 120)})); QSAVED = true; } else if(QSAVED){ localStorage.removeItem(QKEY); QSAVED = false; } }catch(e){}
+}
+function adopted(){ if(!QSAVED) return false; try{ if(localStorage.getItem(QKEY) === null){ QUEUE.length = 0; QSAVED = false; SENDING = false; return true; } }catch(e){} return false; }
+window.addEventListener('pagehide', function(){ persistQ(true); });
+window.addEventListener('pageshow', function(e){ if(e.persisted){ adopted(); persistQ(); } });   // back from the cache: alive again, unless another page took the hits
+setInterval(function(){ if(QUEUE.length && !adopted()) persistQ(); }, 30000);   // heartbeat
 var RESTORED_SZ = -1;
-(function(){ if(SELFTEST) return; try{ var o = JSON.parse(localStorage.getItem('cc.q') || 'null'); localStorage.removeItem('cc.q'); if(o && Date.now() - o.t < 30 * 60000 && Array.isArray(o.q)) o.q.forEach(function(n){ if(typeof n === 'string' && n.length < 80) QUEUE.push(n); }); }catch(e){} if(QUEUE.length) setTimeout(drain, 0); })();
+(function(){
+  if(SELFTEST) return;
+  try{
+    var now = Date.now(), keys = [];
+    for(var i = 0; i < localStorage.length; i++){ var k = localStorage.key(i); if(k && (k === 'cc.q' || (k.indexOf('cc.q.') === 0 && k !== QKEY))) keys.push(k); }
+    keys.forEach(function(k){
+      var o = JSON.parse(localStorage.getItem(k) || 'null');
+      if(!o || !Array.isArray(o.q) || now - o.t > 864e5){ localStorage.removeItem(k); return; }
+      if(!(o.dead || now - o.t > 120000 || k === 'cc.q')) return;   // that tab may still be open and sending
+      localStorage.removeItem(k);
+      o.q.forEach(function(n){ if(typeof n === 'string' && n.length < 80) QUEUE.push(n); });
+    });
+  }catch(e){}
+  if(QUEUE.length){ persistQ(); setTimeout(drain, 0); }
+})();
 /* these count people, not page loads: once per browser, kept in storage */
 var PERSIST = {'tool-start':1, 'check-done':1, 'bought-return':1, 'cape-csv':1, 'result-file':1, 'calendar':1, 'broker-note':1, 'share-copy':1};
 function onceGet(){ var d = lsGet('cc.once', {}); return d && typeof d === 'object' ? d : {}; }
@@ -1097,7 +1146,7 @@ function freshOrAdd(){
   var st = S.sample ? savedCheck() : null, n = S.sample ? (st ? Object.keys(st.E).length : 0) : Object.keys(S.E).length;
   if(!n || THIS_TAB){ leaveSample(); THIS_TAB = true; return Promise.resolve(true); }
   return new Promise(function(done){
-    var d = $('addDlg'); $('addN').textContent = n.toLocaleString('en-US') + ' entr' + (n === 1 ? 'y' : 'ies'); $('addFrom').textContent = S.saved ? 'saved ' + new Date(S.saved || (st && st.t) || Date.now()).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : 'saved earlier';
+    var d = $('addDlg'); $('addN').textContent = n.toLocaleString('en-US') + ' entr' + (n === 1 ? 'y' : 'ies'); $('addFrom').textContent = (S.saved || (st && st.t)) ? 'saved ' + new Date(S.saved || st.t).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : 'saved earlier';
     function pick(v){ d.removeEventListener('close', onClose); try{ d.close(); }catch(e){ d.removeAttribute('open'); }
       if(v === 'add') leaveSample();
       if(v === 'new') S = {E: {}, notes: [], sample: false, by: S.by};
@@ -1139,7 +1188,8 @@ function readFile(f){
     });
   }
   return f.text().then(function(t){
-    if(/^PK\u0003\u0004/.test(t) || /^\uFFFDPNG|^%PDF/.test(t)) throw new Error('excel-renamed');
+    if(/^PK\u0003\u0004/.test(t)) throw new Error('excel-renamed');
+    if(/^\uFFFDPNG|^%PDF|^GIF8|^\uFFFD\uFFFD/.test(t)) throw new Error('type');
     var head = t.split('\n').slice(0, 20).join('\n'), semi = (head.match(/;/g) || []).length > (head.match(/,/g) || []).length;
     var rows = /\t/.test(head) && !/,/.test(t.split('\n')[0] || '') ? t.replace(/\r/g, '').split('\n').map(function(l){ return l.split('\t'); }) : semi ? CC.parseCsv(t, ';') : CC.parseCsv(t);
     track('file-csv'); return [{name: name, rows: rows}];
@@ -1196,6 +1246,7 @@ function render(){
   if(!s.anyLiq) sub += ' <b class="err">Your files have no liquidation date or status, so the 80-day lines can\'t be worked out.</b> Add the "Liquidation Date" and "Liquidation Status" columns to the report and drop it again.';
   if(s.noCh99) sub += ' <b class="err">Your line report has no Chapter 99 lines at all.</b> It may be a report without the 9903 lines (ES-002, or a filtered ES-003). Use the ES-003 Line Tariff Details so the IEEPA lines can be seen; until then nothing is marked "No IEEPA duty".';
   else if(!s.anyLines) sub += ' <b>No HTS lines in your files</b>, so we can\'t see which entries carry IEEPA duty; CBP rejects entries without it ("NO IEEPA HTS ON ENTRY").';
+  if(s.noIorFile) sub += ' <b class="err">Some entries have no importer number in your files</b>, so they share one upload file; if they belong to different importers CBP rejects that whole file ("Account Mismatch").';
   if(S.by === 'ior' && !s.anyIor && s.n > 0) sub += ' Your files don\'t show the importer number, so everything goes in one file: if it mixes importers, CBP rejects the whole file ("Account Mismatch"). Add the Importer Number column to split it.';
   $('resSub').innerHTML = sub;
   function tile(cls, n, l, d){ return '<div class="t ' + cls + '"><div class="n">' + n + '</div><div class="l">' + l + '</div><div class="d">' + d + '</div></div>'; }
@@ -1280,11 +1331,11 @@ function renderFiles(){
   S.notes.forEach(function(n){
     var k = {lines: 'HTS lines', header: 'Liquidation', result: 'CAPE result', list: 'Entry numbers', unknown: 'Not read', unread: 'Not read'}[n.kind] || n.kind;
     h += '<li><span class="kind">' + esc(k) + '</span><b>' + esc(n.name) + '</b>: ' + (n.kind === 'unread' ? '<span class="err">' + esc(n.why) + '</span>' : n.kind === 'unknown' ? '<span class="err">No "Entry Summary Number" column and no entry numbers found.</span>' : n.entries + ' entr' + (n.entries === 1 ? 'y' : 'ies') + (n.rows && n.rows !== n.entries ? ' from ' + n.rows + ' rows' : '')) +
-         (n.filled ? ' · ' + n.filled + ' rows without an entry number were read as the entry above them' : '') + (n.dupLines ? ' · ' + n.dupLines + ' lines already read from another file, counted once' : '') +
+         (n.filled ? ' · ' + n.filled + ' rows without an entry number were read as the entry above them' : '') + (n.iorRows ? ' · ' + n.iorRows + ' importer-number rows skipped' : '') + (n.labelRows ? ' · ' + n.labelRows + ' heading rows (an entry number with nothing else) read as group headings' : '') + (n.loose ? ' · ' + n.loose + ' numbers picked out of text, kept out of the file until checked' : '') + (n.dupLines ? ' · ' + n.dupLines + ' lines already read from another file, counted once' : '') +
          (n.bad && n.bad.length ? ' <span class="err">· ' + n.bad.length + ' not read as entry numbers: <span class="bad-list">' + n.bad.slice(0, 5).map(esc).join(', ') + (n.bad.length > 5 ? '…' : '') + '</span></span>' : '') + '</li>';
   });
   if(S.big) h += '<li class="err">This check is too big to keep in the browser (over ' + SAVE_MAX.toLocaleString('en-US') + ' entries). Download your files now; next time, drop the reports again.</li>';
-  if(S.notes.length) h += '<li><a href="#" id="clearAll">Start over with other files</a></li>';
+  if(S.notes.length) h += '<li><a href="#" id="clearAll">' + (S.sample ? 'Close the sample' : 'Start over with other files') + '</a></li>';
   $('fileList').innerHTML = h;
 }
 
@@ -1353,17 +1404,13 @@ function buyClick(e, a){
   if(e.ctrlKey || e.metaKey || e.shiftKey){ track('buy-click'); track('buy-life'); return; }
   e.preventDefault(); if(buying) return; buying = true;
   var url = a.href, names = SELFTEST ? ['buy-click.' + SRC, 'buy-life.' + SRC] : SRC ? ['buy-click.' + SRC, 'buy-click', 'buy-life'] : ['buy-click', 'buy-life'];
-  function pri(n){ return /^u-size/.test(n) ? 2 : /^u-/.test(n) ? 0 : 1; }
-  var waiting = QUEUE.slice().sort(function(x, y){ return pri(x) - pri(y); }).slice(0, 8);   // what hasn't gone out yet: u-* steps first, size bands last
-  var rest = QUEUE.filter(function(n){ return waiting.indexOf(n) < 0; });
-  QUEUE.length = 0; names = names.concat(waiting);
-  try{ if(rest.length && !SELFTEST) localStorage.setItem('cc.q', JSON.stringify({t: Date.now(), q: rest.slice(0, 60)})); }catch(err){}
   a.textContent = 'Opening checkout…';
+  persistQ(true);   // whatever is still queued is picked up on the next visit (this page is about to leave)
   if(S.big){ window.open(url, '_blank', 'noopener'); }
   var gc = window.goatcounter && window.goatcounter.count;
   function hit(n){ try{ window.goatcounter.count({path: n, title: n, event: true}); }catch(err){} }
-  if(gc) names.forEach(function(n, i){ setTimeout(function(){ hit(n); sentSize(n); if(PERSIST[n]) onceMark(n); }, i * 300); });   // straight to count.js (it uses sendBeacon): the page is about to leave
-  else{ try{ var o2 = JSON.parse(localStorage.getItem('cc.q') || 'null'); localStorage.setItem('cc.q', JSON.stringify({t: Date.now(), q: ((o2 && o2.q) || []).concat(names).slice(0, 120)})); }catch(err){} }   // counter not loaded yet: send them next time
+  if(gc) names.forEach(function(n, i){ setTimeout(function(){ hit(n); }, i * 300); });   // straight to count.js (it uses sendBeacon): the page is about to leave
+  else if(!SELFTEST){ names.forEach(function(n){ QUEUE.push(n); }); persistQ(true); }   // counter not loaded yet: sent on the next visit
   if(!S.big) setTimeout(function(){ location.href = url; }, gc ? names.length * 300 + 150 : 150);
   setTimeout(function(){ a.textContent = BUY.life.label; }, 4000);
   setTimeout(function(){ buying = false; }, 3000);
@@ -1459,6 +1506,11 @@ if(GC_CODE){ var gs = document.createElement('script'); gs.async = true; gs.src 
   if(via.indexOf('selftest') === 0 && q.get('fire') === 'all') ALL_EV.forEach(function(n){ track(n); });   // live check only: every event once, all tagged .selftest*
   else if(via || af){ try{ q.delete('via'); q.delete('a'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash); }catch(e){} }
 })();
+window.addEventListener('storage', function(e){
+  if(e.key !== KEY || S.sample) return;
+  THIS_TAB = false;   // the next drop here asks again
+  var st = savedCheck(); if(st){ S.E = st.E; S.notes = st.notes || []; S.saved = st.t; renderFiles(); run(false); say('Updated from your other tab.'); }
+});
 window.CCP = {state: function(){ return S; }, res: function(){ return RES; }, pending: function(){ return QUEUE.length + (SENDING ? 1 : 0); }, queue: function(){ return QUEUE.slice(); }, locked: locked};   // for tests
 })();
 </script>
