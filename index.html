@@ -476,7 +476,7 @@ CC.liqRank = liqRank;
 function blankEntry(en){
   return {en: en, raw: '', fixed: '', types: {}, ior: '', status: '', control: '', liq: null, liqs: {}, reliq: null, liqStatus: '', liqStatuses: {}, protest: '', date: null,
           lines: 0, ieepaLines: 0, s122Lines: 0, ch99Lines: 0, ieepaDuty: 0, dutyKnown: false, s122Duty: 0, ch99Value: 0, lineKeys: {},
-          prior: [], priorAccepted: false, sources: {}, liqSeen: false, statuses: {}, controls: {}, protests: {}, sched: null, liqsLoose: {}, lineOrder: {}};
+          prior: [], priorAccepted: false, sources: {}, liqSeen: false, statuses: {}, controls: {}, protests: {}, sched: null, liqsLoose: {}, lineOrder: {}, iors: {}};
 }
 /* Adds one table to the entries map E. The kind of table is worked out from its columns. Returns a note for the screen.
    The same line read twice (the same file dropped again, or two exports that overlap) is counted once. */
@@ -488,10 +488,12 @@ CC.addTable = function(E, rows, name, opts){
     var found = CC.scanText(rows.map(function(r){ return (r || []).join('\t'); }).join('\n')), whole = {};
     rows.forEach(function(r){ (r || []).forEach(function(v){ var ne0 = CC.normEntry(v); if(ne0 && txt(v).replace(/[^A-Za-z0-9]/g, '').length >= 9) whole[ne0.en] = 1; }); });
     found.forEach(function(x){ if(whole[x.en]) x.loose = false; });   // a cell holding just the number isn't text from a sentence
+    var rowsWith = {}, dataRows = 0; rows.forEach(function(r){ var here = {}; (r || []).forEach(function(v){ var n0 = CC.normEntry(v); if(n0) here[n0.en] = 1; }); if(Object.keys(here).length){ dataRows++; Object.keys(here).forEach(function(k3){ rowsWith[k3] = (rowsWith[k3] || 0) + 1; }); } });
+    if(dataRows >= 2) found = found.filter(function(x){ if(rowsWith[x.en] >= 2 && rowsWith[x.en] === dataRows){ note.iorRows = (note.iorRows || 0) + 1; return false; } return true; });   // on every row: an importer number
     found.forEach(function(x){ var e = E[x.en] || (E[x.en] = blankEntry(x.en)); e.sources[name] = 1; if(x.fixed) e.fixed = x.fixed; if(x.loose){ e.loose = true; note.loose++; } });
     note.kind = found.length ? 'list' : 'unknown'; note.entries = found.length; return note;
   }
-  var m = hd.map, seen = {}, occ = {}, prevE = null, touched = {}, pendingFix = {};
+  var m = hd.map, seen = {}, occ = {}, prevE = null, touched = {}, pendingFix = {}, headings = [];
   var headText = (rows[hd.row] || []).map(hnorm).join('|');
   note.cols = Object.keys(m);
   if(m.claimNo != null && m.claim == null && m.bareStatus != null) m.claim = m.bareStatus;   // CBP's Claim Details: CLAIM_NUMBER, ENTRY_NUMBER, STATUS, ERROR_DESCRIPTION
@@ -500,7 +502,7 @@ CC.addTable = function(E, rows, name, opts){
   var ctlCode = m.control != null && /code/.test(hnorm((rows[hd.row] || [])[m.control]));
   var dmy = {};   // a date column written day-first (some value's first part is over 12) is read day-first throughout
   [m.liq, m.reliq, m.date].forEach(function(ci){ if(ci == null) return; for(var r2 = hd.row + 1; r2 < rows.length; r2++){ var mm = /^(\d{1,2})[\/\-](\d{1,2})[\/\-]\d{2,4}(?:[ T].*)?$/.exec(txt(cell(rows[r2] || [], ci))); if(mm && +mm[1] > 12){ dmy[ci] = true; break; } } });
-  if(dmy[m.liq] || dmy[m.reliq] || dmy[m.date]){ dmy[m.liq] = dmy[m.reliq] = dmy[m.date] = true; note.dayFirst = true; }   // one file, one date order
+  if(dmy[m.liq] || dmy[m.reliq] || dmy[m.date]){ note.dayFirst = true; if(m.liq != null && !dmy[m.liq]) note.dateOrderUnsure = true; }   // order is read per column; a liquidation column that can't prove its order next to a day-first one is flagged
   note.kind = isResult ? 'result' : m.hts != null ? 'lines' : (m.liq != null || m.liqStatus != null) ? 'header' : 'list';
   var hasLiq = m.liq != null || m.liqStatus != null || m.liqPlan != null;
   var aceLike = /(^|\|)entry summary number(\||$)/.test(headText) && /(^|\|)(hts number full|liquidation status|entry type code|line tariff duty amount)(\||$)/.test(headText);
@@ -521,7 +523,7 @@ CC.addTable = function(E, rows, name, opts){
     /* in a line report every real row has a tariff number; one with nothing but a number in the entry column is a section label */
     if(!filled && m.hts != null && !others){
       var ng = CC.normEntry(rawE);
-      if(ng){ prevE = ng.en; pendingFix[ng.en] = ng.fixed; }   // a group heading: the rows under it (entry column blank) belong to it
+      if(ng){ prevE = ng.en; pendingFix[ng.en] = ng.fixed; headings.push(ng); }   // a group heading: the rows under it (entry column blank) belong to it
       else prevE = null;
       note.labelRows = (note.labelRows || 0) + 1; continue;
     }
@@ -546,12 +548,14 @@ CC.addTable = function(E, rows, name, opts){
     if(m.hts != null || m.liq != null || m.liqStatus != null || m.type != null || m.status != null || m.ior != null) e.inData = true;   // seen with data about it (for stale CAPE results)   // ACE's own column names; a hand-made sheet with an HTS or type column isn't trusted with an odd check digit
     e.loose = false;
     var ty = typeCode(cell(row, m.type)); if(ty) e.types[ty] = 1;
-    var iorCell = cell(row, m.ior), ior = CC.normIor(iorCell); if(ior && !e.ior){ e.ior = ior; e.iorShow = txt(iorCell); }
+    var iorCell = cell(row, m.ior), ior = CC.normIor(iorCell);
+    if(ior){ e.iors[ior] = 1; if(!e.ior || (aceLike && !e.iorAce)){ e.ior = ior; e.iorShow = txt(iorCell); } if(aceLike) e.iorAce = ior; }
     var st2 = txt(cell(row, m.status)); if(st2){ e.status = st2; e.statuses[st2] = 1; }
     var ct = txt(cell(row, m.control)); if(ct){ if(ctlCode && ct === '1') ct = 'Trade (1)'; e.control = ct; e.controls[ct] = 1; }
     if(hasLiq) e.liqSeen = true;
     var ls = txt(cell(row, m.liqStatus)), lr = ls ? liqRank(ls) : -1;
     var lqRaw = cell(row, m.liq), lq = CC.parseDate(lqRaw, true, dmy[m.liq]);
+    if(lq != null && note.dateOrderUnsure && typeof lqRaw === 'string'){ var alt = CC.parseDate(lqRaw, false, true); if(alt != null && alt !== lq){ e.liqAmbig = CC.fmtDay(lq) + ' or ' + CC.fmtDay(alt); if(alt > lq) lq = alt; } }   // another column is day-first: of the two readings, the later one (keeps the entry in the file)
     if(lq != null && D1904 && typeof lqRaw === 'number') lq += D1904;
     if(lq != null && lq < dayOf(2025, 2, 1)){ e.liqOdd = CC.fmtDay(lq); lq = null; }   // no IEEPA entry liquidated before February 2025: a misread date
     /* a date on a row that says pending / not liquidated / suspended is when it is set to liquidate (e.sched);
@@ -567,7 +571,7 @@ CC.addTable = function(E, rows, name, opts){
     if(ls){ e.liqStatuses[ls] = 1; if(!e.liqStatus || liqRank(ls) > liqRank(e.liqStatus)) e.liqStatus = ls; }
     var pr = txt(cell(row, m.protest)); if(pr){ e.protest = pr; e.protests[pr] = 1; }
     var dt = CC.parseDate(cell(row, m.date), true, dmy[m.date]); if(dt != null && (e.date == null || dt < e.date)) e.date = dt;
-    if(m.hts != null){
+    if(m.hts != null && txt(cell(row, m.hts)) !== ''){
       var hv = cell(row, m.hts), duty = CC.parseMoney(cell(row, m.duty)), val = CC.parseMoney(cell(row, m.value));
       /* the same line read from two files is one line: same entry, same tariff number (first 8 digits), same position among its
          lines with that number. Amounts are not part of the key, so a corrected amount doesn't count twice (the first read wins). */
@@ -605,6 +609,7 @@ CC.addTable = function(E, rows, name, opts){
     }
   }
   /* "no IEEPA line" only counts from a line report that shows Chapter 99 lines at all (per file, not across all files) */
+  headings.forEach(function(ng){ if(!E[ng.en]){ var e2 = E[ng.en] = blankEntry(ng.en); e2.sources[name] = 1; if(ng.fixed) e2.fixed = ng.fixed; e2.lonely = true; note.entries++; note.rows++; } });   // a number alone on its row with no lines under it is just an entry
   if(note.ch99) Object.keys(touched).forEach(function(k2){ E[k2].linesCh99 = true; });
   return note;
 };
@@ -622,7 +627,7 @@ CC.scanText = function(text){
     var dashed = !!(m[3] && m[5]);   // 3-7-1 with both separators: the shape of an entry number, nothing else looks like it
     if(!dashed){
       var before = s.slice(Math.max(ls0, m.index - 24), m.index + m[1].length);   // same line only
-      if(/^\d+$/.test(m[2]) && !m[3] && !m[5] && /IOR|IMPORTER|EIN|TAX ?ID|PHONE|TEL|FAX|ACCOUNT/.test(before)) continue;
+      if(/^\d+$/.test(m[2]) && !m[3] && !m[5] && /\b(IOR|IMPORTER|EIN|TAX ?ID|PHONE|TEL|FAX|ACCOUNT)\b/.test(before)) continue;
       var atStart = s.slice(ls0, m.index + m[1].length).trim() === '' && !(!m[3] !== !m[5]);   // first thing on its line (a table copied as text)
       var onlyNumbers = line.replace(/[A-Z0-9]{3}[- ]?\d{7}[- ]?\d/g, '').replace(/[\s,;\t|]/g, '') === '';   // a line that is just a list of numbers
       if(!atStart && !onlyNumbers) ne.loose = true;   // inside a sentence (an invoice or air waybill number looks alike): kept out until checked
@@ -630,7 +635,8 @@ CC.scanText = function(text){
     seen[ne.en] = 1; out.push(ne);
   }
   /* a line of only 9 or 10 digits may be an entry number that lost its leading zeros, or a phone, an EIN, a tariff number: kept out of the file until checked */
-  var lines9 = s.split(/\r?\n/).map(function(l){ return l.trim(); }), allNum = lines9.filter(Boolean).every(function(l){ return /^[\d\s,;-]+$/.test(l); });
+  var lines9 = s.split(/\r?\n/).map(function(l){ return l.trim(); }), body9 = lines9.filter(Boolean); if(body9.length > 1 && /[A-Z]/.test(body9[0]) && !/\d{6}/.test(body9[0])) body9 = body9.slice(1);   // a header line on top of the column
+  var allNum = body9.every(function(l){ return /^[\d\s,;-]+$/.test(l); });
   lines9.forEach(function(t){ if(/^\d{9,10}$/.test(t)){ var ne = CC.normEntry(t); if(ne && !seen[ne.en]){ if(!(allNum && CC.digitOk(ne.en))) ne.loose = true; seen[ne.en] = 1; out.push(ne); } } });   // a column of numbers only, check digit right after the zeros come back: an entry list
   return out;
 };
@@ -710,7 +716,9 @@ CC.analyze = function(E, opts){
   opts = opts || {};
   var today = opts.today != null ? opts.today : CC.today(), by = opts.by === 'filer' ? 'filer' : 'ior';
   var anyLiq = false, anyLines = false, anyIor = false, filers = {};
-  var anyCh99 = false;
+  var anyCh99 = false, offs = {}, shifted = {};
+  Object.keys(E).forEach(function(k){ if(CC.digitOk(k)) return; var f = k.slice(0, 3), o = (+k[10] - CC.checkDigit(k.slice(0, 10)) + 10) % 10; (offs[f] = offs[f] || {})[o] = (offs[f][o] || 0) + 1; });
+  Object.keys(offs).forEach(function(f){ var ks = Object.keys(offs[f]); if(ks.length === 1 && offs[f][ks[0]] >= 2) shifted[f] = +ks[0]; });   // CATAIR Appendix E step 6: +1 ... +9
   Object.keys(E).forEach(function(k){ var e = E[k]; if(e.liqSeen) anyLiq = true; if(e.lines) anyLines = true; if(e.ior) anyIor = true; if(e.linesCh99) anyCh99 = true; filers[k.slice(0, 3)] = 1; });
   var noCh99 = anyLines && !anyCh99;   // a line report without a single Chapter 99 line: likely the wrong report (ES-002, or filtered), not 'no IEEPA duty'
   var list = Object.keys(E).sort().map(function(k){
@@ -725,10 +733,12 @@ CC.analyze = function(E, opts){
       if(loose.length > 1) add('warn', 'conflict', 'Your files show ' + loose.length + ' liquidation dates and no liquidation status (' + loose.map(function(x){ return CC.fmtDay(x); }).join(' / ') + '). An earlier one may only be a date it was set to liquidate, so the latest is used and the entry is kept in the file; check ACE.');
     }
     if(rank === 4 && eff != null && e.reliq == null && !loose.length) add('warn', 'reliq', 'Status "' + e.liqStatus + '": the date in your file may be the reliquidation. CBP counts the 80 days from the original liquidation, which could be earlier; check ACE.');
+    if(e.liqAmbig) add('warn', 'dateorder', 'The liquidation date can be read as ' + e.liqAmbig + ' (another date column in that file is written day-first). The later reading is used so the entry isn\'t dropped; check it in ACE.');
     if(e.dutyConflict) add('warn', 'conflict', 'Your files show different IEEPA duty for the same line (a correction in between?). The amount from the file read last is used; check it against ACE.');
     if(e.loose) add('block', 'loose', 'This number was picked out of running text, where 11 digits can also be an importer number or a phone number. It is kept out of the upload file (a number ACE can\'t find rejects the whole file). If it is an entry, paste it on a line of its own.');
     var liqDates = Object.keys(e.liqs || {});
     if(e.loose) route = 'verify';
+    if(e.lonely && !e.inData){ route = 'verify'; add('block', 'lonely', 'This number sits alone on its row with nothing else, the way a section label (often an importer number) does. Kept out of the upload file until you check it is an entry number.'); }
 
     if(e.priorAccepted){ route = 'filed'; add('info', 'filed', 'Your earlier CAPE result shows this entry accepted. Leave it out, or CBP rejects it as already claimed.'); }
     types.forEach(function(t){ if(CC.BLOCK_TYPES[t]){ set('blocked'); add('block', 'type', 'Entry type ' + CC.BLOCK_TYPES[t] + ': CBP answers "ENTRY TYPE NOT ALLOWED"' + (t === '21' || t === '22' ? ' (warehouse entries since July 7, 2026, CSMS 69127837; the withdrawals from the warehouse can go in).' : '.')); } });
@@ -815,9 +825,9 @@ CC.analyze = function(E, opts){
         (/cancelled|rejected entry summary/i.test(said) && has(e.statuses) && !some(e.statuses, REJ)) ||
         (/no ieepa hts/i.test(said) && e.ieepaLines > 0) ||
         (/protest on entry/i.test(said) && has(e.protests) && !some(e.protests, PROT)) ||
-        (/not found or archived/i.test(said) && e.inData) ||
+        (/not found or archived/i.test(said) && e.inReport) ||
         (/filer code not matching/i.test(said) && by === 'filer') ||
-        (/account mismatch/i.test(said) && by === 'ior' && !!e.ior);
+        (/account mismatch/i.test(said) && by === 'ior' && !!e.iorAce);
       add(x.group === 'retry' || stale ? 'info' : 'block', 'prior', 'Last upload: "' + (p.error || p.status) + '". ' + x.what + ' ' + (stale ? (/filer code|account mismatch/i.test(said) ? 'The files here are split by ' + (by === 'filer' ? 'filer code' : 'importer number') + ', so it is back in the file for the right account.' : 'Your newer report shows that has changed, so it is back in the file.') : x.todo));
       if(stale) return;
       if(route === 'ready' || route === 'none' || route === 'verify'){
@@ -828,12 +838,17 @@ CC.analyze = function(E, opts){
         else if(x.group === 'never') route = route === 'none' ? 'none' : 'blocked';
       }
     });
-    if(!CC.digitOk(e.en)){
+    if(Object.keys(e.iors || {}).length > 1){
+      if(route === 'ready' || route === 'fix') route = 'verify';
+      add('block', 'iormix', 'Your files give this entry different importer numbers (' + Object.keys(e.iors).join(' / ') + '). An entry in the wrong importer\'s file gets that whole file rejected ("Account Mismatch"), so it is kept out until the number is checked in ACE.');
+    }
+    if(!CC.digitOk(e.en) && shifted[e.en.slice(0, 3)]){ add('warn', 'digit', 'The last digit is ' + shifted[e.en.slice(0, 3)] + ' more than CBP\'s formula gives, the same as your other entries from filer ' + e.en.slice(0, 3) + '. CATAIR Appendix E lets some filers use a shifted check digit, so it is kept in the file.'); }
+    else if(!CC.digitOk(e.en)){
       /* a number that came out of an ACE report exists in ACE (some high-volume filers are allowed a shifted check digit): warn only.
          One that was typed, pasted or came from a list may be a typo, and a number ACE can't find rejects the whole file: kept out. */
       if(e.inReport && !e.fixed) add('warn', 'digit', 'The last digit isn\'t the check digit CBP\'s formula gives (' + CC.checkDigit(e.en.slice(0, 10)) + '). It came from your ACE report, so it is kept in the file (some high-volume filers are allowed a shifted check digit); if the report was edited by hand, compare it with the 7501.');
       else {
-        if(route === 'ready') route = 'verify';
+        if(route === 'ready' || route === 'fix') route = 'verify';
         add(route === 'verify' ? 'block' : 'warn', 'digit', 'The last digit doesn\'t match the check digit CBP\'s formula gives (' + CC.checkDigit(e.en.slice(0, 10)) + '). Usually a typo. It is kept out of the upload file: a number ACE can\'t find gets the whole file rejected. Compare it with the 7501, fix it and drop it again (a few high-volume filers are allowed a shifted check digit; if yours is one, add it to the file by hand).');
       }
     }
@@ -894,6 +909,7 @@ CC.fileName = function(f, route, today, by){
 };
 
 /* ---------- calendar (.ics): one all-day event per 80-day line, reminder a week before ---------- */
+function hashStr(t){ var h = 5381; for(var i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); }
 function icsEsc(s){ return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); }
 function fold(line){
   var out = '', b = 0, cur = '';
@@ -911,7 +927,7 @@ CC.ics = function(list, today, stamp){
   });
   Object.keys(by).sort().forEach(function(d){
     var g = by[d], n = +d.split('|')[0], who = d.split('|')[1], ens = g.map(function(x){ return CC.fmtEntry(x.en); }), duty = g.reduce(function(s, x){ return s + (x.duty || 0); }, 0);
-    ev.push(['BEGIN:VEVENT', 'UID:cape-check-' + CC.isoDay(n) + '-' + (who || 'all') + '@samsbench.com', 'DTSTAMP:' + stamp,
+    ev.push(['BEGIN:VEVENT', 'UID:cape-check-' + CC.isoDay(n) + '-' + (who || 'all') + '-' + hashStr(g.map(function(x){ return x.en; }).sort().join()) + '@samsbench.com', 'DTSTAMP:' + stamp,
       'DTSTART;VALUE=DATE:' + CC.isoDay(n), 'DTEND;VALUE=DATE:' + CC.isoDay(n + 1),
       'SUMMARY:' + icsEsc('Last day for CAPE: ' + g.length + ' entr' + (g.length === 1 ? 'y' : 'ies') + (who ? ' (' + (/^\d+$/.test(who) && who.length > 3 ? 'importer ' + CC.fmtIor(who) : 'filer ' + who) + ')' : '') + (duty ? ' ($' + Math.round(duty).toLocaleString('en-US') + ' IEEPA duty)' : '')),
       'DESCRIPTION:' + icsEsc('80 days after liquidation. CBP checks the 80 days when it validates the batch after the upload, so upload these entries in the ACE Portal CAPE tab days before this.' + (g.some(function(x){ return x.route !== 'ready'; }) ? ' Some of them need a fix first (see your CAPE Check list).' : '') + '\n' + ens.slice(0, 60).join('\n') + (ens.length > 60 ? '\n…and ' + (ens.length - 60) + ' more (see your CAPE Check list)' : '')),
@@ -1382,7 +1398,7 @@ function renderFiles(){
   S.notes.forEach(function(n){
     var k = {lines: 'HTS lines', header: 'Liquidation', result: 'CAPE result', list: 'Entry numbers', unknown: 'Not read', unread: 'Not read'}[n.kind] || n.kind;
     h += '<li><span class="kind">' + esc(k) + '</span><b>' + esc(n.name) + '</b>: ' + (n.kind === 'unread' ? '<span class="err">' + esc(n.why) + '</span>' : n.kind === 'unknown' ? '<span class="err">No "Entry Summary Number" column and no entry numbers found.</span>' : n.entries + ' entr' + (n.entries === 1 ? 'y' : 'ies') + (n.rows && n.rows !== n.entries ? ' from ' + n.rows + ' rows' : '')) +
-         (n.filled ? ' · ' + n.filled + ' rows without an entry number were read as the entry above them' : '') + (n.iorRows ? ' · ' + n.iorRows + ' importer-number rows skipped' : '') + (n.labelRows ? ' · ' + n.labelRows + ' heading rows (an entry number with nothing else) read as group headings' : '') + (n.loose ? ' · ' + n.loose + ' numbers picked out of text, kept out of the file until checked' : '') + (n.dupLines ? ' · ' + n.dupLines + ' lines already read from another file, counted once' : '') +
+         (n.filled ? ' · ' + n.filled + ' rows without an entry number were read as the entry above them' : '') + (n.iorRows ? ' · ' + n.iorRows + ' importer-number rows skipped' : '') + (n.labelRows ? ' · ' + n.labelRows + ' heading rows (an entry number with nothing else) read as group headings' : '') + (n.loose ? ' · ' + n.loose + ' numbers picked out of text, kept out of the file until checked' : '') + (n.dateOrderUnsure ? ' · <span class="err">some dates in this file are written day-first; liquidation dates that could be read either way are flagged</span>' : '') + (n.dupLines ? ' · ' + n.dupLines + ' lines already read from another file, counted once' : '') +
          (n.bad && n.bad.length ? ' <span class="err">· ' + n.bad.length + ' not read as entry numbers: <span class="bad-list">' + n.bad.slice(0, 5).map(esc).join(', ') + (n.bad.length > 5 ? '…' : '') + '</span></span>' : '') + '</li>';
   });
   if(S.big) h += '<li class="err">This check is too big to keep in the browser (over ' + SAVE_MAX.toLocaleString('en-US') + ' entries). Download your files now; next time, drop the reports again.</li>';
