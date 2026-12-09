@@ -152,6 +152,8 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
   body{background:#fff;font-size:11pt}
   .t,.deliver,table.ents{box-shadow:none}
   .printhead{display:block!important}
+  .ents th{background:#fff!important;color:#000!important;border-bottom:2px solid #000}
+  .rt{white-space:normal;transform:none;font-size:8pt}
   .ents tr{page-break-inside:avoid}
   table.ents{table-layout:fixed;font-size:8.5pt} .ents th:nth-child(1){width:17%} .ents th:nth-child(2){width:12%} .ents th:nth-child(3){width:11%} .ents th:nth-child(4){width:11%} .ents th:nth-child(5){width:9%} .ents th:nth-child(6){width:40%} .ents td{padding:4px} .iss li{margin:1px 0}
 }
@@ -159,7 +161,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="brand" href="#">CAPE<span>·</span>CHECK</a><small>For importers and the brokers who file for them</small></div></header>
+<header class="top"><div class="wrap"><a class="brand" href="#">CAPE<span>·</span>CHECK</a><small>For importers and the brokers who file for them · Not affiliated with U.S. Customs and Border Protection</small></div></header>
 <main>
 <section class="hero"><div class="wrap">
   <h1>Your IEEPA refund file, checked before CBP sees it.</h1>
@@ -197,7 +199,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
       <label><input type="radio" name="by" value="filer"> A customs broker's account <small>(one file per filer code)</small></label>
     </div>
     <ul class="files" id="fileList"></ul>
-    <p class="privacy"><b>Your entry data stays on this computer.</b> The files are read inside your browser; no entry numbers, amounts or names are sent to us or anyone else. Our page counter gets anonymous usage counts only (for example how many entries, in ranges). The check is kept in this browser so you can come back to it; <a href="#" id="forget">forget it</a> any time.</p>
+    <p class="privacy"><b>Your entry data stays on this computer.</b> The files are read inside your browser; no entry numbers, amounts or names are sent to us or anyone else. Our page counter gets usage counts only (for example how many entries, in ranges); if you came from a link in an email we sent, it knows which email's link it was. The check is kept in this browser so you can come back to it; <a href="#" id="forget">forget it</a> any time.</p>
   </div>
 </div></section>
 
@@ -216,6 +218,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
       <li>ACE Portal → CAPE tab → File Uploads → <b>Upload</b>.</li>
       <li>Tick <b>Acknowledge</b> (you're authorized to file), then drop the CSV. Upload the file with the earliest deadline first.</li>
       <li>Upload the file as it comes from here. If you open it in Excel and save it again, entry numbers starting with 0 can lose their zeros.</li>
+      <li>Once a CAPE declaration is uploaded, CBP doesn't let you remove entries from it or cancel it. If an entry needs a post-summary correction for some other reason, have the broker file that first.</li>
       <li>When ACE shows "Accepted with Error(s)", download the result file and drop it in the folder above: you'll see which entries to fix and which to send again.</li>
     </ol>
   </div>
@@ -405,7 +408,8 @@ var FIELDS = [
   ['status', function(h){ return /^entry summary status( code| description)?$|^summary status$/.test(h); }],
   ['control', function(h){ return /^(entry summary )?control status( code| description)?$/.test(h); }],
   ['reliq', function(h){ return /reliquidation/.test(h) && /date/.test(h); }],
-  ['liq', function(h){ return ((/liquidation|\bliq\b|liquidated/.test(h) && /date|\bdt\b/.test(h)) || /^date liquidated$/.test(h)) && !/reliquidation|extension|suspension|future|cycle|accelerat|reason|update|recon|reconciliation|change|notice|posting/.test(h); }],
+  ['liqPlan', function(h){ return /liquidation|\bliq\b/.test(h) && /date|\bdt\b/.test(h) && /projected|estimated|\best\b|scheduled|expected|anticipated/.test(h); }],
+  ['liq', function(h){ return ((/liquidation|\bliq\b|liquidated/.test(h) && /date|\bdt\b/.test(h)) || /^date liquidated$/.test(h)) && !/reliquidation|extension|suspension|future|cycle|accelerat|reason|update|recon|reconciliation|change|notice|posting|projected|estimated|\best\b|scheduled|expected|anticipated/.test(h); }],
   ['liqStatus', function(h){ return /liquidation status/.test(h) && !/reliquidation/.test(h); }],
   ['protest', function(h){ return /protest status/.test(h) || h === 'protest'; }],
   ['lineNo', function(h){ return /^(entry summary )?line number$|^line (no|nbr|num)$|^tariff ordinal( number)?$/.test(h); }],
@@ -457,6 +461,7 @@ function htsKind(v, strict){
 CC.htsKind = htsKind;
 function isCh99(v){ return /^99\d{2}/.test(String(v == null ? '' : v).replace(/\D/g, '')); }
 function cell(row, i){ return i == null ? null : row[i]; }
+var CBP_ERR = /entry summary (not found|is cancelled|is in final liquidation|is in trade control|is subject to court|pending liquidation|under review)|entry type not allowed|value not allowed on hts|no ieepa hts on entry|protest on entry|statement processing not complete|hts relationship mismatch|unable to calculate duty|spi or additional hts required|recon already filed|entry on drawback|account mismatch|filer code not matching/i;
 function txt(v){ return v == null ? '' : String(v).trim(); }
 function typeCode(v){
   var s = txt(v), m = s.match(/^\s*(\d{1,2})\b/);
@@ -496,7 +501,7 @@ CC.addTable = function(E, rows, name, opts){
   [m.liq, m.reliq, m.date].forEach(function(ci){ if(ci == null) return; for(var r2 = hd.row + 1; r2 < rows.length; r2++){ var mm = /^(\d{1,2})[\/\-](\d{1,2})[\/\-]\d{2,4}(?:[ T].*)?$/.exec(txt(cell(rows[r2] || [], ci))); if(mm && +mm[1] > 12){ dmy[ci] = true; break; } } });
   if(dmy[m.liq] || dmy[m.reliq] || dmy[m.date]){ dmy[m.liq] = dmy[m.reliq] = dmy[m.date] = true; note.dayFirst = true; }   // one file, one date order
   note.kind = isResult ? 'result' : m.hts != null ? 'lines' : (m.liq != null || m.liqStatus != null) ? 'header' : 'list';
-  var hasLiq = m.liq != null || m.liqStatus != null;
+  var hasLiq = m.liq != null || m.liqStatus != null || m.liqPlan != null;
   var htsCols = []; (rows[hd.row] || []).forEach(function(h, ci){ var hn = hnorm(h); if(ci !== m.hts && /\bhts\b|tariff number|harmonized|htsus|chapter 99/.test(hn) && !/description|indicator|rate|value|duty|count/.test(hn)) htsCols.push(ci); });
   for(var r = hd.row + 1; r < rows.length; r++){
     var row = rows[r] || [], rawE = cell(row, m.entry), filled = false;
@@ -534,7 +539,8 @@ CC.addTable = function(E, rows, name, opts){
       if(/^accepted\s*\/\s*entry summary updated$|^entry summary updated$/i.test(err)) e.priorAccepted = true;
       continue;
     }
-    if(m.hts != null || m.liq != null || m.liqStatus != null || m.type != null || m.status != null || m.date != null) e.inReport = true;   // a bare list of numbers may be hand-typed
+    if(!isResult) row.forEach(function(v, ci){ if(ci === m.entry) return; var tv = txt(v); if(tv.length > 8 && tv.length < 160 && CBP_ERR.test(tv)) e.prior.push({error: tv, status: '', file: name}); });   // CBP's error wording in a column whose name we didn't know
+    if(m.hts != null || m.liqStatus != null || m.type != null || m.status != null) e.inReport = true;   // looks like an ACE report; a list with a date or two may be hand-typed
     e.loose = false;
     var ty = typeCode(cell(row, m.type)); if(ty) e.types[ty] = 1;
     var iorCell = cell(row, m.ior), ior = CC.normIor(iorCell); if(ior && !e.ior){ e.ior = ior; e.iorShow = txt(iorCell); }
@@ -554,6 +560,7 @@ CC.addTable = function(E, rows, name, opts){
     else if(lq != null){ e.liqs[lq] = 1; if(e.liq == null || lq < e.liq) e.liq = lq; }
     else if(txt(lqRaw) !== '') e.liqBad = txt(lqRaw).slice(0, 20);
     var rl = CC.parseDate(cell(row, m.reliq), true, dmy[m.reliq]); if(rl != null && (e.reliq == null || rl > e.reliq)) e.reliq = rl;
+    var pl = CC.parseDate(cell(row, m.liqPlan), true, dmy[m.liqPlan]); if(pl != null && (e.sched == null || pl > e.sched)){ e.sched = pl; if(!e.liqStatus){ e.liqStatus = 'Pending Liquidation (from the projected date)'; e.liqStatuses[e.liqStatus] = 1; } }
     if(ls){ e.liqStatuses[ls] = 1; if(!e.liqStatus || liqRank(ls) > liqRank(e.liqStatus)) e.liqStatus = ls; }
     var pr = txt(cell(row, m.protest)); if(pr){ e.protest = pr; e.protests[pr] = 1; }
     var dt = CC.parseDate(cell(row, m.date), true, dmy[m.date]); if(dt != null && (e.date == null || dt < e.date)) e.date = dt;
@@ -609,11 +616,12 @@ CC.scanText = function(text){
     if(!m[3] !== !m[5] && !(m[3] && m[3] !== m[5])) { /* one separator only: 112-00060025 */ }   // CBP strips separators anyway ("Dash is optional")
     var ne = CC.normEntry(m[2] + m[4] + m[6]); if(!ne || seen[ne.en]) continue;
     var ls0 = s.lastIndexOf('\n', m.index) + 1, line = s.slice(ls0, (s.indexOf('\n', m.index + 1) + 1 || s.length + 1) - 1).trim();
-    var plain = !m[3] && !m[5] && /^\d+$/.test(m[2]);   // 11 digits, no dashes: could also be an importer number or a phone
+    var plain = (!m[3] !== !m[5]) || (!m[3] && !m[5] && /^\d+$/.test(m[2]));   // one separator (an air waybill looks like 176-12345631) or 11 plain digits   // 11 digits, no dashes: could also be an importer number or a phone
     if(plain){
       var before = s.slice(Math.max(ls0, m.index - 24), m.index + m[1].length);   // same line only
       if(/IOR|IMPORTER|EIN|TAX ?ID|PHONE|TEL|FAX|ACCOUNT/.test(before)) continue;
-      if(line.replace(/[^A-Z0-9]/g, '') !== ne.en) ne.loose = true;   // inside a sentence: kept out of the file until checked
+      var atStart = s.slice(ls0, m.index + m[1].length).trim() === '' && !(!m[3] !== !m[5]);   // first thing on its line (a table copied as text)
+      if(line.replace(/[^A-Z0-9]/g, '') !== ne.en && !atStart) ne.loose = true;   // inside a sentence: kept out of the file until checked
     }
     seen[ne.en] = 1; out.push(ne);
   }
@@ -770,7 +778,7 @@ CC.analyze = function(E, opts){
         protestBy = pfrom + CC.PROTEST;
         add(route === 'late' ? 'block' : 'info', 'late', 'Liquidated ' + CC.fmtDay(eff) + ', ' + days + ' days ago. CAPE only takes entries within 80 days of liquidation; CBP answers "ENTRY SUMMARY IS IN FINAL LIQUIDATION STATUS". Not through CAPE unless you are a Court of International Trade plaintiff with a reliquidation order (CAPE Phase 3).' +
           (protestBy >= today ? ' The 180-day protest period after ' + (pfrom === eff ? 'liquidation' : 'the reliquidation') + ' (19 U.S.C. 1514) runs to ' + CC.fmtDay(protestBy) + '; ask your broker or a trade attorney whether anything is worth filing.' : ''));
-      } else if(adcvd){ add('warn', 'adcvd', 'AD/CVD entry, already liquidated. Kept in the file; CBP has handled AD/CVD entries in later CAPE steps, so this one may come back.'); }
+      } else if(adcvd){ add('warn', 'adcvd', 'AD/CVD entry, already liquidated. Kept in the file; CBP has said AD/CVD entries belong to later CAPE phases, so this one may come back on its own.'); }
     } else if(state === 'pend'){
       if(eff != null) deadline = eff + CC.WINDOW;
       if(adcvd){ set('wait'); add('block', 'adcvd', 'AD/CVD entry in pending liquidation: CBP\'s April 13, 2026 CSMS says these are not accepted on a CAPE declaration yet. It can go in once it liquidates' + (deadline != null && eff > today ? ', until ' + CC.fmtDay(deadline) : '') + '.'); }
@@ -1057,8 +1065,9 @@ function track(name){
   }catch(e){}
 }
 /* One hit every 700 ms; the first waits 1.5 s after count.js is ready (GoatCounter drops more than ~4/s per visitor). */
+var BUYING = false;   // the buy click sends its own hits; the queue waits
 function drain(){
-  if(SENDING || !QUEUE.length) return;
+  if(BUYING || SENDING || !QUEUE.length) return;
   if(!(window.goatcounter && window.goatcounter.count)){ SENDING = true; setTimeout(function(){ SENDING = false; drain(); }, 400); return; }
   if(!GC_READY){ GC_READY = Date.now(); }
   if(Date.now() - GC_READY < 1500){ SENDING = true; setTimeout(function(){ SENDING = false; drain(); }, 1500 - (Date.now() - GC_READY)); return; }
@@ -1078,7 +1087,7 @@ function persistQ(dead){
 function adopted(){ if(!QSAVED) return false; try{ if(localStorage.getItem(QKEY) === null){ QUEUE.length = 0; QSAVED = false; SENDING = false; return true; } }catch(e){} return false; }
 window.addEventListener('pagehide', function(){
   if(!SELFTEST && QUEUE.length && window.goatcounter && window.goatcounter.count && !buying){
-    var top = QUEUE.filter(function(n){ return /^(u-result|u-wall|check-done)(\.|$)/.test(n); }).slice(0, 3);
+    var top = QUEUE.filter(function(n){ return /^via-/.test(n); }).concat(QUEUE.filter(function(n){ return /^(bought-return|pro-unlocked|u-result|u-wall|check-done)(\.|$)/.test(n); })).slice(0, 4);
     top.forEach(function(n){ try{ window.goatcounter.count({path: n, title: n, event: true}); if(PERSIST[n]) onceMark(n); }catch(e){} QUEUE.splice(QUEUE.indexOf(n), 1); });
   }
   persistQ(true);
@@ -1415,12 +1424,13 @@ function unlock(){
   if(unlocking) return;
   if(!v){ msg.innerHTML = '<span class="err">Type the email you paid with, or your gift code.</span>'; return; }
   if(v.indexOf('@') < 0){
-    unlocking = true; setTimeout(function(){ unlocking = false; }, 2500);
+    unlocking = true; msg.textContent = 'Checking…';
     if(!window.crypto || !crypto.subtle){ msg.innerHTML = '<span class="err">This browser can\'t check codes. Try another browser.</span>'; return; }
     sha256hex(v.toUpperCase().replace(/\s+/g, '')).then(function(hx){ return giftAsk(hx).then(function(ok){ return [hx, ok]; }); }).then(function(x){
+      unlocking = false;
       if(x[1]){ PRO = {gift: x[0].slice(0, 12)}; lsSet(PROKEY, PRO); track('pro-gift'); track('gift-' + x[0].slice(0, 8)); msg.textContent = ''; unlocked(); say('Pro unlocked.'); }
-      else msg.innerHTML = '<span class="err">That code didn\'t match. Check the email it came in, or use the email you paid with.</span>';
-    }, function(){ msg.innerHTML = '<span class="err">Couldn\'t check that code right now. Wait a few minutes and try again.</span>'; });
+      else { trackOnce('gift-nomatch'); msg.innerHTML = '<span class="err">That code didn\'t match. Check the email it came in, or use the email you paid with.</span>'; }
+    }, function(){ unlocking = false; msg.innerHTML = '<span class="err">Couldn\'t check that code right now. Wait a few minutes and try again.</span>'; });
     return;
   }
   unlocking = true; msg.textContent = 'Checking…';
@@ -1437,7 +1447,7 @@ var buying = false;
 window.addEventListener('pageshow', function(){ buying = false; });
 function buyClick(e, a){
   if(e.ctrlKey || e.metaKey || e.shiftKey){ track('buy-click'); track('buy-life'); return; }
-  e.preventDefault(); if(buying) return; buying = true; SENDING = true;   // the queue waits: the buy hits go out alone (about 4 a second is the most GoatCounter keeps)
+  e.preventDefault(); if(buying) return; buying = true; BUYING = true;   // the queue waits: the buy hits go out alone (about 4 a second is the most GoatCounter keeps)
   var url = a.href, names = SELFTEST ? ['buy-click.' + SRC, 'buy-life.' + SRC] : SRC ? ['buy-click.' + SRC, 'buy-click', 'buy-life'] : ['buy-click', 'buy-life'];
   a.textContent = 'Opening checkout…';
   persistQ(true);   // whatever is still queued is picked up on the next visit (this page is about to leave)
@@ -1448,7 +1458,7 @@ function buyClick(e, a){
   else if(!SELFTEST){ names.forEach(function(n){ QUEUE.push(n); }); persistQ(true); }   // counter not loaded yet: sent on the next visit
   if(!S.big) setTimeout(function(){ location.href = url; }, gc ? names.length * 300 + 150 : 150);
   setTimeout(function(){ a.textContent = BUY.life.label; }, 4000);
-  setTimeout(function(){ buying = false; }, 3000);
+  setTimeout(function(){ buying = false; BUYING = false; drain(); }, 6000);
 }
 
 /* ---------- events ---------- */
@@ -1549,7 +1559,7 @@ window.addEventListener('storage', function(e){
   if(e.key === KEY && e.newValue === null && !S.sample){ S = {E: {}, notes: [], sample: false, by: S.by}; RES = null; THIS_TAB = false; renderFiles(); $('res').hidden = true; return; }   // forgotten in another tab
   if(e.key !== KEY || S.sample) return;
   THIS_TAB = false;   // the next drop here asks again
-  var st = savedCheck(); if(st){ S.E = st.E; S.notes = st.notes || []; S.saved = st.t; renderFiles(); run(false); say('Updated from your other tab.'); }
+  var st = savedCheck(); if(st){ S.E = st.E; S.notes = st.notes || []; S.saved = st.t; if(st.by === 'filer' || st.by === 'ior'){ S.by = st.by; document.querySelectorAll('input[name=by]').forEach(function(r){ r.checked = r.value === S.by; }); } renderFiles(); run(false); say('Updated from your other tab.'); }
 });
 window.CCP = {state: function(){ return S; }, res: function(){ return RES; }, pending: function(){ return QUEUE.length + (SENDING ? 1 : 0); }, queue: function(){ return QUEUE.slice(); }, locked: locked};   // for tests
 })();
