@@ -93,9 +93,10 @@ section.res{padding:30px 0 10px}
 .deliver{background:var(--card);border:2px solid var(--ink);border-radius:4px;padding:16px;margin:16px 0}
 .deliver h3{margin-bottom:8px}
 .dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:10px}
-.dl .btn{width:100%;justify-content:flex-start;text-align:left}
-.dl small{display:block;font-weight:400;font-size:13px}
+.dl .btn{width:100%;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;overflow-wrap:anywhere;word-break:break-word}
+.dl small{display:block;font-weight:400;font-size:13px;margin-top:2px}
 .howup{margin:10px 0 0;padding-left:20px;font-size:15px}
+.legal{font-size:14px;margin:12px 0 0;border-left:4px solid var(--ink2);padding-left:10px}
 .howup li{margin:3px 0}
 .filters{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 8px}
 .chip{border:2px solid var(--ink);background:var(--card);border-radius:999px;padding:5px 12px;font:600 14px/1.2 "Public Sans",sans-serif;cursor:pointer;min-height:36px;color:var(--ink)}
@@ -161,7 +162,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
 <main>
 <section class="hero"><div class="wrap">
   <h1>Your IEEPA refund file, checked before CBP sees it.</h1>
-  <p class="lede">Drop the ES-003 report you pulled from ACE. You get the CAPE upload file, every entry sorted by its 80-day deadline, and the entries CBP would reject, each with the reason from CBP's own error list. Nothing leaves your browser.</p>
+  <p class="lede">Drop the ES-003 report you pulled from ACE. You get the CAPE upload file, every entry sorted by its 80-day deadline, and the entries your report shows CBP would reject, each with the reason from CBP's own error list. Nothing leaves your browser.</p>
   <div class="cut" id="cut">
     <div class="stamp" id="cutStamp">CAPE<b>80 days</b></div>
     <p>Today CAPE takes entries that are unliquidated or liquidated on or after <span class="mono" id="cutDay">…</span>. Entries liquidated before that are out of CAPE, and the line moves forward one day every day.</p>
@@ -170,11 +171,11 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
 
 <section><div class="wrap">
   <div class="folder" id="folder">
-    <div class="drop" id="drop" role="button" tabindex="0" aria-label="Choose ACE report files">
+    <div class="drop" id="drop">
       <h3>Drop your ACE report here</h3>
       <p>Excel or CSV, as ACE exports it. Several files at once is fine: they are joined by entry number.</p>
       <div class="row" style="justify-content:center;margin-top:12px">
-        <span class="btn" id="pick">Choose files</span>
+        <button class="btn" id="pick" type="button">Choose files</button>
         <button class="btn ghost" id="sampleBtn" type="button">Try a sample report</button>
       </div>
       <input type="file" id="file" multiple accept=".csv,.xlsx,.xls,.txt,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
@@ -209,6 +210,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
     <h3 id="delTitle">Your files</h3>
     <div id="delNote"></div>
     <div class="dl" id="dl"></div>
+    <p class="legal">CAPE Check is a tool for checking your own file. It isn't a customs broker and isn't legal advice: look the file over, then you (or your broker) upload it.</p>
     <ol class="howup">
       <li>ACE Portal → CAPE tab → File Uploads → <b>Upload</b>.</li>
       <li>Tick <b>Acknowledge</b> (you're authorized to file), then drop the CSV. Upload the file with the earliest deadline first.</li>
@@ -225,7 +227,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
   <div class="proBox">
     <div>
       <h2>Pro: every entry, every file</h2>
-      <p>Free shows the totals and checks up to <b><span id="freeN">5</span> entries</b> in full, with their upload file. Pro opens the rest, for as many importers and entries as you have:</p>
+      <p>Up to <b><span id="freeN">5</span> entries</b> everything is free, files included. With more, free shows the totals and your 5 most urgent entries; Pro opens every entry and every file, for as many importers as you have:</p>
       <ul>
         <li>The CAPE upload CSV for every importer number (or filer code), split at 9,999 entries, soonest deadline first.</li>
         <li>The entry-by-entry list with every CBP rejection reason, to print or save as a spreadsheet.</li>
@@ -239,7 +241,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
       <div><span class="price" id="pLife">$99</span> once</div>
       <p>One payment. Use it again after your next CAPE result, or for the next importer.</p>
       <a class="btn red" id="buyLife" href="#" target="_top">Get Pro for $99</a>
-      <p style="font-size:14px">Secure checkout by Whop, a payment company. Card, Apple Pay or PayPal, with a receipt for your books.</p>
+      <p style="font-size:14px">Secure checkout by Whop, a payment company. Card, Apple Pay or PayPal, with a receipt for your books. Use the same email at checkout and here to unlock. Not a customs broker, not legal advice.</p>
       <label for="proKey"><b>Already bought? Enter the email you paid with, or a gift code.</b></label>
       <div class="row" style="margin-top:6px"><input type="email" id="proKey" placeholder="you@company.com or gift code" style="flex:1 1 200px"><button class="btn ghost" id="btnUnlock" type="button">Unlock Pro</button></div>
       <p id="proMsg" aria-live="polite"></p>
@@ -289,12 +291,17 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
 'use strict';
 var CC = {};
 CC.RULES_DATE = 'December 9, 2026';
-CC.WINDOW = 80;          // CAPE takes entries liquidated within the preceding 80 days
+CC.WINDOW = 80;          // CAPE takes entries within 80 days of their original liquidation
 CC.PROTEST = 180;        // protest period after liquidation (19 U.S.C. 1514), shown as a date only
 CC.MAX_PER_FILE = 9999;  // "Each individual CAPE Declaration has a limit of 9,999 entries" (the upload screen says 10,000)
 CC.URGENT = 21;          // days left that count as "closing soon"
-CC.BLOCK_TYPES = {'08': 'Duty deferral (08)', '09': 'Reconciliation (09)', '23': 'TIB (23)', '47': 'Drawback (47)'};
-CC.WAREHOUSE_TYPES = {'21': 1, '22': 1};
+CC.TIGHT = 5;            // CBP checks the 80 days in its batch run after the upload, so the last days are risky
+/* ENTRY TYPE NOT ALLOWED: 08, 09, 23, 47 (Pub. 5612-0626); 21 and 22 since July 7, 2026 (CSMS 69127837) */
+CC.BLOCK_TYPES = {'08': 'Duty deferral (08)', '09': 'Reconciliation (09)', '21': 'Warehouse (21)', '22': 'Rewarehouse (22)', '23': 'TIB (23)', '47': 'Drawback (47)'};
+CC.WITHDRAWAL_TYPES = {'31': 1, '32': 1, '34': 1, '38': 1};
+CC.ADCVD_TYPES = {'03': 1, '07': 1, '34': 1, '38': 1};
+var TYPE_WORDS = [[/re-?warehouse/i, '22'], [/warehouse withdrawal.*(ad|antidumping|countervail)/i, '34'], [/warehouse withdrawal/i, '31'], [/warehouse/i, '21'],
+  [/temporary import|\btib\b/i, '23'], [/duty deferral/i, '08'], [/reconciliation/i, '09'], [/drawback/i, '47'], [/antidumping|countervailing|ad\/cvd/i, '03'], [/informal/i, '11'], [/free and dutiable|consumption/i, '01']];
 
 /* ---------- days: integers counted from 1970-01-01, so date math never meets a time zone ---------- */
 function dayOf(y, m, d){
@@ -304,7 +311,16 @@ function dayOf(y, m, d){
   return Math.round(t / 864e5);
 }
 CC.dayOf = dayOf;
-CC.today = function(now){ now = now || new Date(); return dayOf(now.getFullYear(), now.getMonth() + 1, now.getDate()); };
+/* "today" is the date in Washington (ACE runs on US Eastern time), not wherever the browser is */
+CC.today = function(now){
+  now = now || new Date();
+  try{
+    var p = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric'}).formatToParts(now), o = {};
+    p.forEach(function(x){ o[x.type] = +x.value; });
+    if(o.year && o.month && o.day) return dayOf(o.year, o.month, o.day);
+  }catch(e){}
+  return dayOf(now.getFullYear(), now.getMonth() + 1, now.getDate());
+};
 CC.fmtDay = function(n, short){
   if(n == null) return '';
   return new Date(n * 864e5).toLocaleDateString('en-US', short ? {timeZone: 'UTC', month: 'short', day: 'numeric'} : {timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric'});
@@ -312,7 +328,8 @@ CC.fmtDay = function(n, short){
 CC.isoDay = function(n){ var d = new Date(n * 864e5); return d.getUTCFullYear() + ('0' + (d.getUTCMonth() + 1)).slice(-2) + ('0' + d.getUTCDate()).slice(-2); };
 var MON = {jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12};
 function y4(y){ y = +y; return y < 100 ? (y < 70 ? 2000 + y : 1900 + y) : y; }
-/* A cell from an ACE export, a CSV or a paste. Excel serial numbers only when the caller knows the column holds dates. */
+/* A cell from an ACE export, a CSV or a paste. Excel serial numbers only when the caller knows the column holds dates.
+   Slashes are US month/day (ACE writes MM/DD/YYYY) unless the first number can't be a month; dots are day.month.year. */
 CC.parseDate = function(v, serialOk){
   if(v == null || v === '') return null;
   if(v instanceof Date && !isNaN(v)) return dayOf(v.getFullYear(), v.getMonth() + 1, v.getDate());
@@ -322,19 +339,23 @@ CC.parseDate = function(v, serialOk){
   }
   var s = String(v).trim(), m;
   if(!s) return null;
-  if((m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/.exec(s))) return dayOf(+m[1], +m[2], +m[3]);
-  if((m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(?:\s.*)?$/.exec(s))) return dayOf(y4(m[3]), +m[1], +m[2]);   // ACE writes MM/DD/YYYY
-  if((m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(s))) return dayOf(+m[3], +m[1], +m[2]);
+  if((m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T ].*)?$/.exec(s))) return dayOf(+m[1], +m[2], +m[3]);
+  if((m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(?:\s.*)?$/.exec(s))) return +m[1] > 12 ? dayOf(y4(m[3]), +m[2], +m[1]) : dayOf(y4(m[3]), +m[1], +m[2]);
+  if((m = /^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/.exec(s))) return dayOf(y4(m[3]), +m[2], +m[1]);
+  if((m = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(s))) return +m[1] > 12 ? dayOf(+m[3], +m[2], +m[1]) : dayOf(+m[3], +m[1], +m[2]);
   if((m = /^(\d{4})(\d{2})(\d{2})$/.exec(s))) return dayOf(+m[1], +m[2], +m[3]);
   if((m = /^(\d{1,2})[-\s]([A-Za-z]{3,4})[A-Za-z]*\.?[-\s,]+(\d{2}|\d{4})$/.exec(s)) && MON[m[2].toLowerCase()]) return dayOf(y4(m[3]), MON[m[2].toLowerCase()], +m[1]);
   if((m = /^([A-Za-z]{3,4})[A-Za-z]*\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(s)) && MON[m[1].toLowerCase()]) return dayOf(+m[3], MON[m[1].toLowerCase()], +m[2]);
   return null;
 };
+/* $1,234.56 · 1234.56 · (12.00) · USD 1,842.00 · 1.234,56 · 1 234,56 */
 CC.parseMoney = function(v){
   if(v == null || v === '') return null;
   if(typeof v === 'number') return isFinite(v) ? v : null;
-  var s = String(v).trim(), neg = /^\(.*\)$/.test(s) || /^-/.test(s);
-  s = s.replace(/[$,\s()]/g, '').replace(/^-/, '').replace(/USD$/i, '');
+  var s = String(v).trim(), neg = /^\(.*\)$/.test(s) || /^-|-$/.test(s.replace(/[^\d,.\-]/g, ''));
+  s = s.replace(/^\(|\)$/g, '').replace(/usd|us\$|\$|€|£/ig, '').replace(/-/g, '').trim();
+  if(/^\d{1,3}([ . ]\d{3})+,\d{1,2}$|^\d+,\d{1,2}$/.test(s)) s = s.replace(/[ . ]/g, '').replace(',', '.');   // European
+  else s = s.replace(/[,\s ]/g, '');
   if(!/^\d+(\.\d+)?$|^\.\d+$/.test(s)) return null;
   var n = parseFloat(s); return neg ? -n : n;
 };
@@ -351,19 +372,20 @@ CC.checkDigit = function(first10){
   }
   return (10 - sum % 10) % 10;
 };
-/* -> {en, fixed} or null. fixed: what we had to do (dashes, restored leading zeros) */
+/* -> {en, fixed} or null. fixed 'zeros': a spreadsheet had dropped the filer code's leading zeros */
 CC.normEntry = function(v){
   if(v == null) return null;
   var fixed = '';
   if(typeof v === 'number'){ if(!(v >= 0 && v === Math.floor(v))) return null; v = String(v); if(v.length >= 9 && v.length < 11){ v = ('00' + v).slice(-11); fixed = 'zeros'; } }
   var s = String(v).trim().replace(/^['‘’]/, '').toUpperCase(), t = s.replace(/[^A-Z0-9]/g, '');
-  if(/^\d{9,10}$/.test(t) && !/[^0-9]/.test(s)){ t = ('00' + t).slice(-11); fixed = 'zeros'; }   // a spreadsheet dropped the filer code's leading zeros
+  if(/^\d{9,10}$/.test(t) && !/[^0-9]/.test(s)){ t = ('00' + t).slice(-11); fixed = 'zeros'; }
   if(!/^[A-Z0-9]{3}\d{8}$/.test(t)) return null;
   return {en: t, fixed: fixed};
 };
 CC.fmtEntry = function(en){ return en.slice(0, 3) + '-' + en.slice(3, 10) + '-' + en.slice(10); };
 CC.digitOk = function(en){ return CC.checkDigit(en.slice(0, 10)) === +en[10]; };
-CC.normIor = function(v){ if(v == null) return ''; var s = String(v).toUpperCase().replace(/[^A-Z0-9]/g, ''); return s.length >= 6 ? s : ''; };
+/* importer of record numbers are digits (EIN + suffix, CBP-assigned, SSN); a company name in that column is not one */
+CC.normIor = function(v){ if(v == null) return ''; var s = String(v).toUpperCase().replace(/[\s\-]/g, ''); return /^\d{9,12}$/.test(s) ? s : ''; };
 CC.fmtIor = function(s){ return /^\d{11}$/.test(s) ? s.slice(0, 2) + '-' + s.slice(2, 9) + '-' + s.slice(9) : /^\d{9}$/.test(s) ? s.slice(0, 2) + '-' + s.slice(2) : s; };
 
 /* ---------- headers ---------- */
@@ -372,17 +394,19 @@ var FIELDS = [
   ['entry', function(h){ return /^(entry|entry summary)( number| no| nbr| num)?$|^entry (summary )?(number|no|nbr)\b/.test(h) && !/type|date|line|status|port|filer code$|count|total/.test(h); }],
   ['type', function(h){ return /\bentry type\b/.test(h) && !/inbond|in bond/.test(h); }],
   ['status', function(h){ return /^entry summary status( code| description)?$|^summary status$/.test(h); }],
+  ['control', function(h){ return /^(entry summary )?control status( code| description)?$/.test(h); }],
   ['reliq', function(h){ return /reliquidation/.test(h) && /date/.test(h); }],
-  ['liq', function(h){ return /liquidation/.test(h) && /date/.test(h) && !/reliquidation|extension|suspension|future|cycle|accelerat/.test(h); }],
+  ['liq', function(h){ return /liquidation/.test(h) && /date/.test(h) && !/reliquidation|extension|suspension|future|cycle|accelerat|reason/.test(h); }],
   ['liqStatus', function(h){ return /liquidation status/.test(h) && !/reliquidation/.test(h); }],
   ['protest', function(h){ return /protest status/.test(h) || h === 'protest'; }],
+  ['lineNo', function(h){ return /^(entry summary )?line number$|^line (no|nbr|num)$|^tariff ordinal( number)?$/.test(h); }],
   ['hts', function(h){ return (/\bhts\b|tariff number|harmonized|htsus/.test(h)) && !/description|case related|indicator|ordinal|count|sequence|rate|value|duty/.test(h); }],
   ['duty', function(h){ return /duty/.test(h) && /amount|amt|paid|\$/.test(h) && !/fee|tax|mpf|hmf|antidumping|countervailing|\bad\b|\bcvd?\b|rate|comp/.test(h) || h === 'duty'; }],
   ['value', function(h){ return /goods value/.test(h); }],
   ['ior', function(h){ return /^(importer|ior|importer of record)( number| no| nbr| id)?$|^importer of record number$|^importer number$/.test(h); }],
   ['date', function(h){ return /^(entry summary date|entry date|summary date|entry summary create date|date of entry)$/.test(h); }],
-  ['error', function(h){ return /error|reason|validation message|^message$|claim status message/.test(h); }],
-  ['claim', function(h){ return /^(claim status|entry status|cape status|validation status|status)$/.test(h); }]
+  ['error', function(h){ return /^(error|errors|error message|error messages|error description|error reason|reason|rejection reason|validation message|validation error|message|claim status message|entry error)$/.test(h); }],
+  ['claim', function(h){ return /^(claim status|cape status|validation status|validation result|entry validation status|status)$/.test(h); }]
 ];
 /* rows: arrays of cells. Finds the header row (ACE exports put report titles above it) and which column holds what. */
 CC.findHeader = function(rows){
@@ -393,13 +417,11 @@ CC.findHeader = function(rows){
       var h = hnorm(row[c]); if(!h || h.length > 80) continue;
       for(var f = 0; f < FIELDS.length; f++){
         var k = FIELDS[f][0];
-        if(map[k] == null && FIELDS[f][1](h)){
-          if(k === 'hts' && map.hts != null) continue;
-          map[k] = c; n++; break;
-        }
+        if(map[k] == null && FIELDS[f][1](h)){ map[k] = c; n++; break; }
       }
       if(/hts number full|full hts/.test(h)) map.hts = c;   // prefer the full 10-digit column when both are there
       if(/line tariff duty amount/.test(h)) map.duty = c;
+      if(/^entry type code$/.test(h)) map.type = c;
     }
     if(map.entry != null) return {row: r, map: map, fields: n};
   }
@@ -412,35 +434,53 @@ function htsKind(v){
   var s = String(v == null ? '' : v).replace(/\s/g, ''), m = HTS_RE.exec(s);
   if(!m){ var d = s.replace(/\D/g, ''); m = /^99030([123])(\d{2})/.exec(d); }
   if(!m) return '';
-  return m[1] === '3' ? 's122' : 'ieepa';   // 9903.01 / 9903.02 = IEEPA; 9903.03 = Section 122, not refunded through CAPE
+  return m[1] === '3' ? 's122' : 'ieepa';   // 9903.01 / 9903.02 = IEEPA; 9903.03 = Section 122 and other non-IEEPA, not refunded through CAPE
 }
 CC.htsKind = htsKind;
+function isCh99(v){ return /^99\d{2}/.test(String(v == null ? '' : v).replace(/\D/g, '')); }
 function cell(row, i){ return i == null ? null : row[i]; }
 function txt(v){ return v == null ? '' : String(v).trim(); }
-function blankEntry(en){
-  return {en: en, raw: '', fixed: '', types: {}, ior: '', status: '', liq: null, reliq: null, liqStatus: '', protest: '', date: null,
-          lines: 0, ieepaLines: 0, s122Lines: 0, ieepaDuty: 0, dutyKnown: false, s122Duty: 0, ch99Value: 0,
-          prior: [], priorAccepted: false, sources: {}};
+function typeCode(v){
+  var s = txt(v), m = s.match(/^\s*(\d{1,2})\b/);
+  if(m) return ('0' + m[1]).slice(-2);
+  for(var i = 0; i < TYPE_WORDS.length; i++) if(TYPE_WORDS[i][0].test(s)) return TYPE_WORDS[i][1];
+  return '';
 }
-/* Adds one table to the entries map E. kind of table is worked out from its columns. Returns a note for the screen. */
+/* how far along liquidation a status says it is (a later export wins over an earlier one) */
+function liqRank(s){ s = s.toLowerCase().trim(); return /re-?liq/.test(s) ? 4 : /^liq|^l$/.test(s) ? 3 : /susp|exten|^s$|^e$|review/.test(s) ? 1 : /pending|^p$/.test(s) ? 2 : /not liq|unliq|^n$/.test(s) ? 0 : -1; }   // 'suspended' contains 'pend': test it first
+function blankEntry(en){
+  return {en: en, raw: '', fixed: '', types: {}, ior: '', status: '', control: '', liq: null, liqs: {}, reliq: null, liqStatus: '', liqStatuses: {}, protest: '', date: null,
+          lines: 0, ieepaLines: 0, s122Lines: 0, ieepaDuty: 0, dutyKnown: false, s122Duty: 0, ch99Value: 0, lineKeys: {},
+          prior: [], priorAccepted: false, sources: {}, liqSeen: false};
+}
+/* Adds one table to the entries map E. The kind of table is worked out from its columns. Returns a note for the screen.
+   The same line read twice (the same file dropped again, or two exports that overlap) is counted once. */
 CC.addTable = function(E, rows, name){
   var hd = CC.findHeader(rows);
-  var note = {name: name, rows: 0, entries: 0, bad: [], kind: '', cols: [], totals: 0};
+  var note = {name: name, rows: 0, entries: 0, bad: [], kind: '', cols: [], totals: 0, filled: 0, dupLines: 0};
   if(!hd){
     var found = CC.scanText(rows.map(function(r){ return (r || []).join('\t'); }).join('\n'));
     found.forEach(function(x){ var e = E[x.en] || (E[x.en] = blankEntry(x.en)); e.sources[name] = 1; if(x.fixed) e.fixed = x.fixed; });
     note.kind = found.length ? 'list' : 'unknown'; note.entries = found.length; return note;
   }
-  var m = hd.map, seen = {};
+  var m = hd.map, seen = {}, occ = {}, prevE = null;
   note.cols = Object.keys(m);
-  var isResult = m.error != null || (m.claim != null && m.hts == null && m.liq == null);
+  var isResult = (m.error != null || m.claim != null) && m.hts == null && m.liq == null && m.liqStatus == null && m.type == null;
   note.kind = isResult ? 'result' : m.hts != null ? 'lines' : (m.liq != null || m.liqStatus != null) ? 'header' : 'list';
+  var hasLiq = m.liq != null || m.liqStatus != null;
   for(var r = hd.row + 1; r < rows.length; r++){
-    var row = rows[r] || [], rawE = cell(row, m.entry);
-    if(rawE == null || txt(rawE) === '') continue;
-    if(/total|grand|count|^page\b|report|^end of/i.test(txt(rawE))){ note.totals++; continue; }
-    var ne = CC.normEntry(rawE);
-    if(!ne){ if(txt(rawE).replace(/[^A-Za-z0-9]/g, '').length >= 6 && note.bad.length < 200) note.bad.push(txt(rawE).slice(0, 30)); continue; }
+    var row = rows[r] || [], rawE = cell(row, m.entry), filled = false;
+    if(rawE == null || txt(rawE) === ''){
+      /* grouped exports print the entry number once and leave it blank on its other lines */
+      var other = row.some(function(v, i){ return i !== m.entry && txt(v) !== ''; });
+      if(prevE && other && !isResult && (m.hts == null || txt(cell(row, m.hts)) !== '')){ rawE = prevE; filled = true; }
+      else continue;
+    }
+    if(!filled && /total|grand|count|^page\b|report|^end of/i.test(txt(rawE))){ note.totals++; prevE = null; continue; }
+    var ne = filled ? {en: rawE, fixed: ''} : CC.normEntry(rawE);
+    if(!ne){ if(txt(rawE).replace(/[^A-Za-z0-9]/g, '').length >= 6 && note.bad.length < 200) note.bad.push(txt(rawE).slice(0, 30)); prevE = null; continue; }
+    if(filled) note.filled++;
+    prevE = ne.en;
     note.rows++;
     var e = E[ne.en] || (E[ne.en] = blankEntry(ne.en));
     if(!seen[ne.en]){ seen[ne.en] = 1; note.entries++; }
@@ -452,26 +492,39 @@ CC.addTable = function(E, rows, name){
       if(/^accepted\s*\/\s*entry summary updated|^accepted$/i.test(err)) e.priorAccepted = true;
       continue;
     }
-    var ty = txt(cell(row, m.type)).match(/^\s*(\d{1,2})\b/); if(ty) e.types[('0' + ty[1]).slice(-2)] = 1;
+    var ty = typeCode(cell(row, m.type)); if(ty) e.types[ty] = 1;
     var ior = CC.normIor(cell(row, m.ior)); if(ior && !e.ior) e.ior = ior;
     var st2 = txt(cell(row, m.status)); if(st2) e.status = st2;
-    var lq = CC.parseDate(cell(row, m.liq), true); if(lq != null && (e.liq == null || lq > e.liq)) e.liq = lq;
+    var ct = txt(cell(row, m.control)); if(ct) e.control = ct;
+    if(hasLiq) e.liqSeen = true;
+    var lqRaw = cell(row, m.liq), lq = CC.parseDate(lqRaw, true);
+    if(lq != null){ e.liqs[lq] = 1; if(e.liq == null || lq < e.liq) e.liq = lq; }   // the original liquidation is the earliest one
+    else if(txt(lqRaw) !== '') e.liqBad = txt(lqRaw).slice(0, 20);
     var rl = CC.parseDate(cell(row, m.reliq), true); if(rl != null && (e.reliq == null || rl > e.reliq)) e.reliq = rl;
-    var ls = txt(cell(row, m.liqStatus)); if(ls) e.liqStatus = ls;
+    var ls = txt(cell(row, m.liqStatus));
+    if(ls){ e.liqStatuses[ls] = 1; if(!e.liqStatus || liqRank(ls) > liqRank(e.liqStatus)) e.liqStatus = ls; }
     var pr = txt(cell(row, m.protest)); if(pr) e.protest = pr;
     var dt = CC.parseDate(cell(row, m.date), true); if(dt != null && (e.date == null || dt < e.date)) e.date = dt;
     if(m.hts != null){
+      var hv = cell(row, m.hts), duty = CC.parseMoney(cell(row, m.duty)), val = CC.parseMoney(cell(row, m.value));
+      var key = [txt(cell(row, m.lineNo)), txt(hv).replace(/\D/g, ''), duty, val].join('|');
+      occ[ne.en + key] = (occ[ne.en + key] || 0) + 1;
+      var lk = key + '#' + occ[ne.en + key];
+      if(e.lineKeys[lk]){ note.dupLines++; continue; }
+      e.lineKeys[lk] = 1;
       e.lines++;
-      var k = htsKind(cell(row, m.hts)), duty = CC.parseMoney(cell(row, m.duty)), val = CC.parseMoney(cell(row, m.value));
+      var k = htsKind(hv);
       if(!k){ for(var c = 0; c < row.length; c++){ if(c !== m.hts && htsKind(row[c]) === 'ieepa'){ k = 'ieepa-other'; break; } } }
-      if(k === 'ieepa'){ e.ieepaLines++; if(duty != null){ e.ieepaDuty += duty; e.dutyKnown = true; } if(val != null && val > 0) e.ch99Value = Math.max(e.ch99Value, val); }
+      if(isCh99(hv) && val != null && val > 0) e.ch99Value = Math.max(e.ch99Value, val);
+      if(k === 'ieepa'){ e.ieepaLines++; if(duty != null){ e.ieepaDuty += duty; e.dutyKnown = true; } }
       else if(k === 'ieepa-other'){ e.ieepaLines++; }
-      else if(k === 's122'){ e.s122Lines++; if(duty != null) e.s122Duty += duty; if(val != null && val > 0) e.ch99Value = Math.max(e.ch99Value, val); }
+      else if(k === 's122'){ e.s122Lines++; if(duty != null) e.s122Duty += duty; }
     }
   }
   return note;
 };
-/* Entry numbers anywhere in pasted text or a table with no recognisable header */
+/* Entry numbers anywhere in pasted text or a table with no recognisable header.
+   A line that is only 9 or 10 digits is an entry number whose leading zeros a spreadsheet dropped. */
 CC.scanText = function(text){
   var out = [], seen = {}, m, s = String(text || '').toUpperCase();
   var re = /(^|[^A-Z0-9-])([A-Z0-9]{3})(-?)(\d{7})(-?)(\d)(?![A-Z0-9-])/g;
@@ -480,6 +533,7 @@ CC.scanText = function(text){
     var ne = CC.normEntry(m[2] + m[4] + m[6]); if(!ne || seen[ne.en]) continue;
     seen[ne.en] = 1; out.push(ne);
   }
+  s.split(/\r?\n/).forEach(function(l){ var t = l.trim(); if(/^\d{9,10}$/.test(t)){ var ne = CC.normEntry(t); if(ne && !seen[ne.en]){ seen[ne.en] = 1; out.push(ne); } } });
   return out;
 };
 /* a pasted block copied from a spreadsheet (tabs) becomes a table; anything else is a list of entry numbers */
@@ -514,7 +568,7 @@ CC.ERRORS = [
   [/statement processing not complete/i, 'retry', 'The entry is on a statement that is approved for payment but not paid yet.', 'Upload again after the statement payment has gone through.'],
   [/duplicate entry/i, 'retry', 'The same entry number was in the file twice.', 'Our file lists each entry once. Upload it again.'],
   [/not 11 characters/i, 'retry', 'The number in the file wasn\'t 11 letters and digits.', 'Our file writes every number as 11 characters. Upload it again.'],
-  [/final liquidation/i, 'late', 'It liquidated (or reliquidated) more than 80 days ago, so CBP can\'t reliquidate it through CAPE.', 'Not through CAPE. Ask your customs broker or a trade attorney what is still open for it.'],
+  [/final liquidation/i, 'late', 'It liquidated (or reliquidated) more than 80 days ago, so CBP can\'t reliquidate it through CAPE.', 'Not through CAPE, unless you are a Court of International Trade plaintiff with a reliquidation order (CAPE Phase 3). Ask your customs broker or a trade attorney what is still open for it.'],
   [/value not allowed on hts/i, 'fix', 'A Chapter 99 line on the entry shows a goods value above $0.00. CAPE won\'t take that.', 'Ask your broker to correct the Chapter 99 line (a post-summary correction, if the entry isn\'t liquidated), then upload it again.'],
   [/hts relationship mismatch/i, 'fix', 'An add/replace/derived tariff number is on the entry without the tariff number it goes with.', 'Ask your broker to correct the entry summary, then upload it again.'],
   [/spi or additional hts required/i, 'fix', 'A line needs a Special Program Indicator or another tariff number.', 'Ask your broker to correct the entry summary, then upload it again.'],
@@ -526,14 +580,14 @@ CC.ERRORS = [
   [/account mismatch/i, 'fix', 'The importer number of the ACE account that uploaded doesn\'t match the importer of record on the entry.', 'Upload it from the importer of record\'s own ACE account, or have the broker who filed the entry upload it.'],
   [/filer code not matching/i, 'fix', 'The first 3 characters (filer code) don\'t match the filer code of the account that uploaded.', 'A broker account can only file its own entries. Split the file by filer code, or upload from the importer\'s account.'],
   [/not found or archived/i, 'fix', 'ACE has no entry summary under that number.', 'Check the number against the 7501 for a typo.'],
-  [/protest on entry/i, 'never', 'The entry is on an open or suspended protest (or a denied one with the AFR box checked).', 'CAPE won\'t take it while the protest is open. Ask whoever filed the protest.'],
-  [/entry type not allowed/i, 'never', 'Entry type 08, 09, 23 or 47 (duty deferral, reconciliation, TIB, drawback).', 'Not through CAPE.'],
+  [/protest on entry/i, 'fix', 'The entry is on an open or suspended protest (or a denied one with the AFR box checked).', 'CBP\'s April 13, 2026 CSMS says a protest filed only for the IEEPA refund can be withdrawn and the entry added to CAPE (while it is inside the 80 days). Ask whoever filed the protest.'],
+  [/entry type not allowed/i, 'never', 'Entry type 08, 09, 21, 22, 23 or 47 (duty deferral, reconciliation, warehouse, TIB, drawback).', 'Not through CAPE.'],
   [/entry on drawback/i, 'never', 'The entry is on a drawback claim.', 'Not through CAPE.'],
   [/recon already filed/i, 'never', 'A reconciliation entry is already on file for it.', 'Not through CAPE for now; the refund goes with the reconciliation.'],
   [/cancelled\s*\/\s*rejected|cancelled|rejected entry summary/i, 'never', 'The entry summary was cancelled or rejected, so there is nothing to refund on it.', 'Leave it out.'],
   [/court injunction/i, 'never', 'The entry is flagged under a court injunction.', 'Ask your trade attorney.'],
   [/no ieepa hts/i, 'never', 'No IEEPA tariff line (9903.01 / 9903.02) on the entry, so no IEEPA duty to refund.', 'Leave it out.'],
-  [/9903\.03/i, 'never', 'Section 122 duties (9903.03) aren\'t refunded through CAPE.', 'Leave it out.'],
+  [/9903\.03/i, 'never', '9903.03 lines (Section 122 and other non-IEEPA duties) aren\'t refunded through CAPE.', 'Leave it out.'],
   [/rejected by batch validation/i, 'fix', 'The whole file was stopped at the first check: an entry number doesn\'t exist or isn\'t tied to this account\'s importer number.', 'See the entry-level reasons in the validation file; fix those and upload again.'],
   [/failed initial validation/i, 'retry', 'The whole file was stopped for a number-format problem.', 'Our file writes every number as 11 characters, once. Upload it again.']
 ];
@@ -544,92 +598,130 @@ CC.explain = function(msg){
 };
 
 /* ---------- the check ---------- */
-/* opts: today (day number), by ('ior' | 'filer'). Returns {list, sum, files, groups} */
+/* routes, in the order the list shows them. Only 'ready' goes in the upload file; 'fix' gets its own "after the fix" file.
+   A doubtful entry that CBP would only reject on its own (already liquidated too long, say) is safe to include: CBP answers
+   "Accepted with Error(s)" and pays the rest. A doubtful entry number is not: "entry number does not exist" stops the whole
+   file ("Rejected by batch validation"), so those go to 'verify' and stay out. */
 CC.ROUTES = {
-  ready: 'Upload now', fix: 'Fix first, then upload', wait: 'Not yet', blocked: 'CAPE won\'t take it',
-  late: 'Past the 80 days', filed: 'Already accepted', none: 'No IEEPA duty', bad: 'Not an entry number'
+  ready: 'Upload now', verify: 'Check the number', fix: 'Fix first, then upload', wait: 'Not yet', blocked: 'CAPE won\'t take it',
+  late: 'Past the 80 days', none: 'No IEEPA duty', filed: 'Already accepted', bad: 'Not an entry number'
 };
 CC.analyze = function(E, opts){
   opts = opts || {};
   var today = opts.today != null ? opts.today : CC.today(), by = opts.by === 'filer' ? 'filer' : 'ior';
-  var anyLiq = false, anyLines = false, anyIor = false;
-  Object.keys(E).forEach(function(k){ var e = E[k]; if(e.liq != null || e.liqStatus) anyLiq = true; if(e.lines) anyLines = true; if(e.ior) anyIor = true; });
+  var anyLiq = false, anyLines = false, anyIor = false, filers = {};
+  Object.keys(E).forEach(function(k){ var e = E[k]; if(e.liqSeen) anyLiq = true; if(e.lines) anyLines = true; if(e.ior) anyIor = true; filers[k.slice(0, 3)] = 1; });
   var list = Object.keys(E).sort().map(function(k){
     var e = E[k], iss = [], route = 'ready', deadline = null, protestBy = null, unk = false;
     function add(level, code, text){ iss.push({level: level, code: code, text: text}); }
-    var types = Object.keys(e.types), lq = e.liq, rl = e.reliq, eff = lq;
-    if(rl != null && (eff == null || rl > eff)) eff = rl;
-    var ls = e.liqStatus.toLowerCase(), st = e.status.toLowerCase(), pr = e.protest.toLowerCase();
-    var notLiq = /not liq|^n$|unliq/.test(ls), susp = /susp|^s$/.test(ls), ext = /exten|^e$/.test(ls);
-    var liquidated = eff != null && eff <= today && !notLiq;
+    function set(r){ if(route === 'ready' || (r === 'blocked' && route !== 'filed') || (r === 'fix' && route === 'verify')) route = r; }
+    var types = Object.keys(e.types), st = e.status.toLowerCase(), pr = e.protest.toLowerCase(), ct = e.control.toLowerCase();
+    var rank = liqRank(e.liqStatus || ''), eff = e.liq, adcvd = types.some(function(t){ return CC.ADCVD_TYPES[t]; });
+    var liqDates = Object.keys(e.liqs || {});
 
     if(e.priorAccepted){ route = 'filed'; add('info', 'filed', 'Your earlier CAPE result shows this entry accepted. Leave it out, or CBP rejects it as already claimed.'); }
-    types.forEach(function(t){ if(CC.BLOCK_TYPES[t]){ route = 'blocked'; add('block', 'type', 'Entry type ' + CC.BLOCK_TYPES[t] + ': CBP answers "ENTRY TYPE NOT ALLOWED".'); } });
-    if(/cancel|reject|^2$|^3$/.test(st)){ route = route === 'filed' ? route : 'blocked'; add('block', 'status', 'Entry summary status is "' + e.status + '": CAPE needs it Accepted ("ENTRY SUMMARY IS CANCELLED/REJECTED").'); }
-    if(/^open|suspend|multiple/.test(pr)){ if(route === 'ready') route = 'blocked'; add('block', 'protest', 'Protest status "' + e.protest + '": CAPE won\'t take it while a protest is open or suspended ("PROTEST ON ENTRY").'); }
-    else if(/denied/.test(pr)) add('warn', 'protest', 'Protest status "' + e.protest + '": CAPE rejects a denied protest if its AFR box was checked. Ask your broker.');
+    types.forEach(function(t){ if(CC.BLOCK_TYPES[t]){ set('blocked'); add('block', 'type', 'Entry type ' + CC.BLOCK_TYPES[t] + ': CBP answers "ENTRY TYPE NOT ALLOWED"' + (t === '21' || t === '22' ? ' (warehouse entries since July 7, 2026, CSMS 69127837; the withdrawals from the warehouse can go in).' : '.')); } });
+    if(/cancel|reject|^2$|^3$/.test(st)){ set('blocked'); add('block', 'status', 'Entry summary status is "' + e.status + '": CAPE needs it Accepted ("ENTRY SUMMARY IS CANCELLED/REJECTED").'); }
+    if(/^(open|suspend|op$|sp$|o$)/.test(pr)){ set('fix'); add('block', 'protest', 'Protest status "' + e.protest + '": CAPE rejects an entry on an open or suspended protest ("PROTEST ON ENTRY"). CBP\'s April 13, 2026 CSMS says a protest filed only for the IEEPA refund can be withdrawn and the entry put in CAPE. Ask whoever filed it.'); }
+    else if(/multiple/.test(pr)) add('warn', 'protest', 'Protest status "Multiple Protests": if any of them is still open or suspended, CBP rejects the entry ("PROTEST ON ENTRY"). Ask your broker.');
+    else if(/denied|^dn$/.test(pr)) add('warn', 'protest', 'Protest status "' + e.protest + '": CAPE rejects a denied protest if its AFR box was checked. Ask your broker.');
+    if(/trade|^t$/.test(ct)){ set('fix'); add('block', 'control', 'Control status "' + e.control + '": the summary is with the filer, not CBP ("ENTRY SUMMARY IS IN TRADE CONTROL"). The broker has to finish or release the correction first.'); }
     if(e.lines && !e.ieepaLines){
-      if(route === 'ready') route = 'none';
-      add('block', 'noieepa', e.s122Lines ? 'Only Section 122 lines (9903.03), which CAPE doesn\'t refund.' : 'No IEEPA line (9903.01 / 9903.02) on this entry: CBP would answer "NO IEEPA HTS ON ENTRY".');
+      set('none');
+      add('block', 'noieepa', e.s122Lines ? 'Only 9903.03 lines (Section 122 and other non-IEEPA duties), which CAPE doesn\'t refund.' : 'No IEEPA line (9903.01 / 9903.02) on this entry: CBP would answer "NO IEEPA HTS ON ENTRY".');
     } else if(e.ieepaLines && e.dutyKnown && Math.abs(e.ieepaDuty) < 0.005){
-      if(route === 'ready') route = 'none';
+      set('none');
       add('info', 'zero', 'IEEPA lines are on the entry but carry $0.00 duty (an exemption code), so there is nothing to refund.');
     }
-    if(e.ch99Value > 0) add('warn', 'value', 'A Chapter 99 line shows a goods value of ' + CC.money(e.ch99Value) + '. CBP\'s error list rejects any value above $0.00 on a Chapter 99 line ("VALUE NOT ALLOWED ON HTS"). Ask your broker before you upload.');
-    if(e.s122Lines && e.ieepaLines) add('info', 's122', 'Section 122 lines (9903.03) on this entry are not refunded through CAPE; only the IEEPA lines are.');
+    if(e.ch99Value > 0) add('warn', 'value', 'A Chapter 99 line shows a goods value of ' + CC.money(e.ch99Value) + '. CBP\'s error list rejects any value above $0.00 on a Chapter 99 line ("VALUE NOT ALLOWED ON HTS"). It stays in the file (only this entry would come back), but ask your broker to correct the line.');
+    if(e.s122Lines && e.ieepaLines) add('info', 's122', '9903.03 lines on this entry (Section 122 and other non-IEEPA duties) are not refunded through CAPE; only the IEEPA lines are.');
 
-    if(liquidated){
+    /* liquidation. The status wins over a stray date: suspended or extended means not liquidated yet (CBP: these "may be included"). */
+    var state = '';
+    if(rank === 1) state = 'held';
+    else if(rank === 0 && (eff == null || eff > today)) state = 'open';
+    else if(rank === 0){ state = 'open'; add('warn', 'conflict', 'Your file says "' + e.liqStatus + '" but also shows a liquidation date of ' + CC.fmtDay(eff) + '. Kept in the file; check ACE.'); }
+    else if(eff != null) state = eff <= today ? 'liq' : 'pend';
+    else if(e.reliq != null){ eff = e.reliq; state = eff <= today ? 'liq' : 'pend'; add('info', 'reliqonly', 'Only a reliquidation date is in your file; the 80 days are counted from it. CBP counts from the original liquidation, which may be earlier.'); }
+    else if(rank >= 3){ state = 'nodate'; }
+    else if(rank === 2) state = 'pend';
+    else state = 'unknown';
+    if(Object.keys(e.liqStatuses || {}).length > 1) add('warn', 'conflict', 'Your files disagree on the liquidation status (' + Object.keys(e.liqStatuses).join(' / ') + '). The furthest along is used: "' + e.liqStatus + '".');
+    if(liqDates.length > 1) add('warn', 'conflict', 'Your files show ' + liqDates.length + ' liquidation dates; the earliest (' + CC.fmtDay(e.liq) + ') is used, because CBP counts the 80 days from the original liquidation.');
+
+    if(state === 'liq'){
       var days = today - eff;
       deadline = eff + CC.WINDOW;
       if(days > CC.WINDOW){
-        if(route === 'ready' || route === 'fix') route = 'late';
+        if(route === 'ready' || route === 'fix' || route === 'verify') route = 'late';
         protestBy = eff + CC.PROTEST;
-        add(route === 'late' ? 'block' : 'info', 'late', (rl != null && rl === eff ? 'Reliquidated ' : 'Liquidated ') + CC.fmtDay(eff) + ', ' + days + ' days ago. CAPE only takes entries within 80 days of liquidation; CBP answers "ENTRY SUMMARY IS IN FINAL LIQUIDATION STATUS".' +
-          (protestBy >= today ? ' 180 days after liquidation falls on ' + CC.fmtDay(protestBy) + '.' : ''));
-      }
-    } else if(eff != null && eff > today){
-      deadline = eff + CC.WINDOW;
-      add('info', 'pending', 'Set to liquidate ' + CC.fmtDay(eff) + '. CAPE takes it now; after liquidation the 80 days run to ' + CC.fmtDay(deadline) + '.');
-    } else if(susp || ext){
-      add('warn', 'susp', 'Liquidation ' + (susp ? 'suspended' : 'extended') + '. CBP says these may go in and are refunded when they liquidate, but an entry with a suspension record can come back "PENDING LIQUIDATION OR NOT LIQUIDATED AND HAS SUSPENSION RECORD".');
-    } else if(!anyLiq){
+        add(route === 'late' ? 'block' : 'info', 'late', 'Liquidated ' + CC.fmtDay(eff) + ', ' + days + ' days ago. CAPE only takes entries within 80 days of liquidation; CBP answers "ENTRY SUMMARY IS IN FINAL LIQUIDATION STATUS"' +
+          (e.reliq != null && e.reliq > eff ? ' (CBP counts from the original liquidation, not the reliquidation on ' + CC.fmtDay(e.reliq) + ')' : '') +
+          '. Not through CAPE unless you are a Court of International Trade plaintiff with a reliquidation order (CAPE Phase 3).' +
+          (protestBy >= today ? ' The 180-day protest period after liquidation (19 U.S.C. 1514) runs to ' + CC.fmtDay(protestBy) + '; ask your broker or a trade attorney whether anything is worth filing.' : ''));
+      } else if(adcvd){ add('info', 'adcvd', 'AD/CVD entry, already liquidated: CAPE takes it inside the 80 days.'); }
+    } else if(state === 'pend'){
+      if(eff != null) deadline = eff + CC.WINDOW;
+      if(adcvd){ set('wait'); add('block', 'adcvd', 'AD/CVD entry in pending liquidation: CBP\'s April 13, 2026 CSMS says these are not accepted on a CAPE declaration yet. It can go in once it liquidates' + (deadline != null ? ', until ' + CC.fmtDay(deadline) : '') + '.'); }
+      else add('info', 'pending', eff != null ? 'Set to liquidate ' + CC.fmtDay(eff) + '. CAPE takes it now; after liquidation the 80 days run to ' + CC.fmtDay(deadline) + '.' : 'Pending liquidation. CAPE takes it now.');
+    } else if(state === 'held'){
+      if(adcvd){ set('wait'); add('block', 'adcvd', 'AD/CVD entry with liquidation ' + e.liqStatus.toLowerCase() + ': CBP answers "PENDING LIQUIDATION OR NOT LIQUIDATED AND HAS SUSPENSION RECORD" until the suspension lifts.'); }
+      else add('warn', 'susp', 'Liquidation "' + e.liqStatus + '". CBP says suspended, extended or under-review entries may go in and are refunded when they liquidate, but one with a suspension record can come back "PENDING LIQUIDATION OR NOT LIQUIDATED AND HAS SUSPENSION RECORD".');
+    } else if(state === 'open'){
+      if(adcvd){ set('wait'); add('block', 'adcvd', 'AD/CVD entry, not liquidated: CAPE won\'t act on it until it liquidates (CSMS of April 13, 2026).'); }
+    } else if(state === 'nodate'){
       unk = true;
+      add('warn', 'nodate', 'Your file says "' + e.liqStatus + '" but has no liquidation date' + (e.liqBad ? ' we can read ("' + e.liqBad + '")' : '') + ', so the 80 days can\'t be worked out. Kept in the file: if it is past them, CBP rejects only this entry. Look the date up in ACE.');
+    } else {
+      unk = true;
+      if(anyLiq) add('warn', 'noliq', 'This entry isn\'t in the report with liquidation dates you dropped, so its 80-day line isn\'t known. Kept in the file; if it is past the 80 days CBP rejects only this entry.');
     }
-    if(CC.WAREHOUSE_TYPES[types[0]] || types.some(function(t){ return CC.WAREHOUSE_TYPES[t]; })) add('info', 'whse', 'Warehouse entry: CAPE accepts it; CBP pays the refund when the warehouse entry liquidates.');
+    var wh = types.filter(function(t){ return CC.WITHDRAWAL_TYPES[t]; });
+    if(wh.length && route === 'ready') add('info', 'whse', 'Warehouse withdrawal (type ' + wh[0] + '): CAPE takes it; the refund comes when the withdrawal liquidates.');
 
     /* what CBP said last time */
     e.prior.forEach(function(p){
       var x = CC.explain(p.error) || CC.explain(p.status);
       if(!x || x.group === 'done') return;
-      var lvl = x.group === 'retry' ? 'info' : 'block';
-      add(lvl, 'prior', 'Last upload: "' + (p.error || p.status) + '". ' + x.what + ' ' + x.todo);
-      if(route === 'ready' || route === 'none'){
+      add(x.group === 'retry' ? 'info' : 'block', 'prior', 'Last upload: "' + (p.error || p.status) + '". ' + x.what + ' ' + x.todo);
+      if(route === 'ready' || route === 'none' || route === 'verify'){
         if(x.group === 'fix') route = 'fix';
         else if(x.group === 'wait') route = 'wait';
         else if(x.group === 'late') route = 'late';
         else if(x.group === 'never') route = route === 'none' ? 'none' : 'blocked';
       }
     });
-    if(route === 'ready' && liquidated && deadline - today <= CC.URGENT) add('warn', 'soon', 'CAPE closes for this entry after ' + CC.fmtDay(deadline) + ' (' + (deadline - today) + ' day' + (deadline - today === 1 ? '' : 's') + ' left). Upload it first.');
-    if(!CC.digitOk(e.en)) add('warn', 'digit', 'The last digit doesn\'t match the check digit CBP\'s formula gives (' + CC.checkDigit(e.en.slice(0, 10)) + '). Often a typo; some high-volume filers are allowed a shifted check digit. Compare with the 7501.');
-    if(e.fixed === 'zeros') add('info', 'zeros', 'A spreadsheet had dropped the leading zeros of the filer code; restored to ' + CC.fmtEntry(e.en) + '.');
+    if(!CC.digitOk(e.en)){
+      if(route === 'ready') route = 'verify';
+      add(route === 'verify' ? 'block' : 'warn', 'digit', 'The last digit doesn\'t match the check digit CBP\'s formula gives (' + CC.checkDigit(e.en.slice(0, 10)) + '). Usually a typo. It is kept out of the upload file: a number ACE can\'t find gets the whole file rejected. Compare it with the 7501, fix it and drop the file again (a few high-volume filers are allowed a shifted check digit; if yours is one, upload it as it is).');
+    }
+    if(e.fixed === 'zeros') add('info', 'zeros', 'A spreadsheet had dropped the leading zeros of the filer code; restored to ' + CC.fmtEntry(e.en) + (CC.digitOk(e.en) ? ' (the check digit matches).' : '.'));
+    var left = deadline != null && state === 'liq' && today - eff <= CC.WINDOW ? deadline - today : null;
+    if(left != null && (route === 'ready' || route === 'fix' || route === 'verify')){
+      if(left <= CC.TIGHT) add('block', 'soon', 'CAPE closes for this entry after ' + CC.fmtDay(deadline) + ' (' + (left === 0 ? 'today is the last day' : left + ' day' + (left === 1 ? '' : 's') + ' left') + '). CBP checks the 80 days when it validates the batch, after the upload, so upload today.');
+      else if(left <= CC.URGENT) add('warn', 'soon', 'CAPE closes for this entry after ' + CC.fmtDay(deadline) + ' (' + left + ' days left).' + (route === 'ready' ? ' Upload it first.' : ' The fix has to be done before then.'));
+    }
     var key = by === 'filer' ? e.en.slice(0, 3) : (e.ior || '');
     return {en: e.en, route: route, deadline: deadline, protestBy: protestBy, liq: eff, liqStatus: e.liqStatus, ior: e.ior, filer: e.en.slice(0, 3), key: key,
             duty: e.ieepaLines && e.dutyKnown ? e.ieepaDuty : null, lines: e.ieepaLines, types: types, date: e.date, issues: iss, unk: unk,
-            daysLeft: deadline != null && route === 'ready' ? deadline - today : null};
+            daysLeft: left, liquidated: state === 'liq'};
   });
-  var order = {ready: 0, fix: 1, wait: 2, blocked: 3, late: 4, none: 5, filed: 6, bad: 7};
+  var order = {ready: 0, verify: 1, fix: 2, wait: 3, blocked: 4, late: 5, none: 6, filed: 7, bad: 8};
   list.sort(function(a, b){
     if(order[a.route] !== order[b.route]) return order[a.route] - order[b.route];
     var da = a.daysLeft == null ? 1e9 : a.daysLeft, db = b.daysLeft == null ? 1e9 : b.daysLeft;
     if(da !== db) return da - db;
     return (b.duty || 0) - (a.duty || 0) || (a.en < b.en ? -1 : 1);
   });
-  var sum = {n: list.length, today: today, by: by, anyLiq: anyLiq, anyLines: anyLines, anyIor: anyIor, routes: {}, duty: {}, next: null, urgent: 0, keys: {}};
+  var sum = {n: list.length, today: today, by: by, anyLiq: anyLiq, anyLines: anyLines, anyIor: anyIor, filers: Object.keys(filers), routes: {}, duty: {}, next: null, urgent: 0, unk: 0};
   Object.keys(order).forEach(function(r){ sum.routes[r] = 0; sum.duty[r] = 0; });
   list.forEach(function(x){
     sum.routes[x.route]++; if(x.duty) sum.duty[x.route] += x.duty;
-    if(x.route === 'ready' && x.daysLeft != null){ if(sum.next == null || x.deadline < sum.next) sum.next = x.deadline; if(x.daysLeft <= CC.URGENT && x.liq != null && x.liq <= today) sum.urgent++; }
+    if(x.route === 'ready' && x.unk) sum.unk++;
+    if((x.route === 'ready' || x.route === 'fix' || x.route === 'verify') && x.daysLeft != null){
+      if(sum.next == null || x.deadline < sum.next) sum.next = x.deadline;
+      if(x.daysLeft <= CC.URGENT) sum.urgent++;
+    }
   });
   sum.files = CC.files(list, 'ready');
   sum.fixFiles = CC.files(list, 'fix');
@@ -669,14 +761,14 @@ function fold(line){
 CC.ics = function(list, today, stamp){
   var by = {}, ev = [];
   list.forEach(function(x){
-    if(x.route === 'ready' && x.deadline != null && x.liq != null){ (by[x.deadline] = by[x.deadline] || []).push(x); }
+    if((x.route === 'ready' || x.route === 'fix' || x.route === 'verify') && x.daysLeft != null){ (by[x.deadline] = by[x.deadline] || []).push(x); }
   });
   Object.keys(by).sort().forEach(function(d){
     var g = by[d], n = +d, ens = g.map(function(x){ return CC.fmtEntry(x.en); }), duty = g.reduce(function(s, x){ return s + (x.duty || 0); }, 0);
     ev.push(['BEGIN:VEVENT', 'UID:cape-' + CC.isoDay(n) + '-' + g.length + '-' + g[0].en + '@samsbench.com', 'DTSTAMP:' + stamp,
       'DTSTART;VALUE=DATE:' + CC.isoDay(n), 'DTEND;VALUE=DATE:' + CC.isoDay(n + 1),
       'SUMMARY:' + icsEsc('Last day for CAPE: ' + g.length + ' entr' + (g.length === 1 ? 'y' : 'ies') + (duty ? ' ($' + Math.round(duty).toLocaleString('en-US') + ' IEEPA duty)' : '')),
-      'DESCRIPTION:' + icsEsc('80 days after liquidation. Upload these entries in the ACE Portal CAPE tab before the end of this day (upload earlier: CBP validates in batches).\n' + ens.slice(0, 60).join('\n') + (ens.length > 60 ? '\n…and ' + (ens.length - 60) + ' more (see your CAPE Check list)' : '')),
+      'DESCRIPTION:' + icsEsc('80 days after liquidation. CBP checks the 80 days when it validates the batch after the upload, so upload these entries in the ACE Portal CAPE tab days before this.' + (g.some(function(x){ return x.route !== 'ready'; }) ? ' Some of them need a fix first (see your CAPE Check list).' : '') + '\n' + ens.slice(0, 60).join('\n') + (ens.length > 60 ? '\n…and ' + (ens.length - 60) + ' more (see your CAPE Check list)' : '')),
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('CAPE deadline in 7 days for ' + g.length + ' entr' + (g.length === 1 ? 'y' : 'ies')), 'TRIGGER:-P7D', 'END:VALARM', 'END:VEVENT'].map(fold).join('\r\n'));
   });
   if(!ev.length) return null;
@@ -686,28 +778,32 @@ CC.ics = function(list, today, stamp){
 /* ---------- the note to the customs broker ---------- */
 CC.money = function(v){ return '$' + (Math.round(v * 100) / 100).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); };
 CC.brokerEmail = function(res, who){
-  var s = res.sum, L = res.list, lines = [];
-  function ens(route, max){ return L.filter(function(x){ return x.route === route; }).slice(0, max || 400); }
+  var s = res.sum, L = res.list, lines = [], n = 1;
+  function ens(route){ return L.filter(function(x){ return x.route === route; }); }
+  function line(x, extra){ return '   ' + CC.fmtEntry(x.en) + (x.daysLeft != null ? ' (80-day line ' + CC.fmtDay(x.deadline) + ', ' + x.daysLeft + ' day' + (x.daysLeft === 1 ? '' : 's') + ' left)' : '') + (extra ? ': ' + extra : ''); }
   lines.push('Hello,', '');
   lines.push('I checked our IEEPA entries for a CAPE refund declaration' + (who ? ' (' + who + ')' : '') + '. Here is where they stand as of ' + CC.fmtDay(s.today) + ':', '');
   if(s.routes.ready){
-    var nx = ens('ready').filter(function(x){ return x.daysLeft != null && x.liq != null && x.liq <= s.today; });
-    lines.push('1. Ready for CAPE now: ' + s.routes.ready + ' entr' + (s.routes.ready === 1 ? 'y' : 'ies') + (s.duty.ready ? ', ' + CC.money(s.duty.ready) + ' IEEPA duty' : '') + '. The upload file' + (s.files.length > 1 ? 's are' : ' is') + ' attached (' + s.files.length + ' CSV, "Entry Number" column).');
+    var nx = ens('ready').filter(function(x){ return x.daysLeft != null; });
+    lines.push((n++) + '. Ready for CAPE now: ' + s.routes.ready + ' entr' + (s.routes.ready === 1 ? 'y' : 'ies') + (s.duty.ready ? ', ' + CC.money(s.duty.ready) + ' IEEPA duty' : '') + '. The upload file' + (s.files.length > 1 ? 's are' : ' is') + ' attached (' + s.files.length + ' CSV, "Entry Number" column, split by ' + (s.by === 'filer' ? 'filer code' : 'importer number') + ').');
     if(nx.length) lines.push('   ' + nx.length + ' of them are already liquidated; the first 80-day line is ' + CC.fmtDay(nx[0].deadline) + ' (' + CC.fmtEntry(nx[0].en) + ').');
+    if(s.by === 'ior' && s.filers.length > 1) lines.push('   If you upload from your broker account: these files are split by importer number and mix filer codes (' + s.filers.join(', ') + '); I can send them split by filer code instead.');
     lines.push('   Could you upload ' + (s.files.length > 1 ? 'them' : 'it') + ' in CAPE for us, or tell me if we should do it from our own ACE account?', '');
   }
   var fx = ens('fix');
   if(fx.length){
-    lines.push((s.routes.ready ? '2' : '1') + '. Need a correction before CAPE will take them (' + fx.length + '):');
-    fx.forEach(function(x){ var p = x.issues.filter(function(i){ return i.code === 'prior' || i.code === 'value'; })[0]; lines.push('   ' + CC.fmtEntry(x.en) + (x.daysLeft != null ? ' (80-day line ' + CC.fmtDay(x.deadline) + ')' : '') + (p ? ': ' + p.text.split('. ')[0].replace(/^Last upload: /, 'CBP said ') : '')); });
+    lines.push((n++) + '. Need a correction before CAPE will take them (' + fx.length + '):');
+    fx.forEach(function(x){ var p = x.issues.filter(function(i){ return i.level === 'block' && i.code !== 'soon'; })[0]; lines.push(line(x, p ? p.text.split('. ')[0].replace(/^Last upload: /, 'CBP said ') : '')); });
     lines.push('');
   }
+  var vf = ens('verify');
+  if(vf.length){ lines.push((n++) + '. These numbers fail the check digit, so I left them out (a number ACE can\'t find rejects the whole file). Could you confirm them against the 7501s?'); vf.forEach(function(x){ lines.push(line(x)); }); lines.push(''); }
   var vw = ens('ready').filter(function(x){ return x.issues.some(function(i){ return i.code === 'value'; }); });
   if(vw.length){ lines.push('Please also look at these, which show a goods value on a Chapter 99 line (CBP\'s list says CAPE rejects that): ' + vw.map(function(x){ return CC.fmtEntry(x.en); }).join(', '), ''); }
   var lt = ens('late');
   if(lt.length){
     lines.push('Past CAPE\'s 80 days (' + lt.length + (s.duty.late ? ', ' + CC.money(s.duty.late) + ' IEEPA duty' : '') + '). What, if anything, is still open for these?');
-    lt.slice(0, 60).forEach(function(x){ lines.push('   ' + CC.fmtEntry(x.en) + ': liquidated ' + CC.fmtDay(x.liq) + (x.protestBy != null && x.protestBy >= s.today ? ', 180 days after liquidation = ' + CC.fmtDay(x.protestBy) : '')); });
+    lt.slice(0, 60).forEach(function(x){ lines.push('   ' + CC.fmtEntry(x.en) + ': liquidated ' + CC.fmtDay(x.liq) + (x.protestBy != null && x.protestBy >= s.today ? ', 180-day protest period ends ' + CC.fmtDay(x.protestBy) : '')); });
     if(lt.length > 60) lines.push('   …and ' + (lt.length - 60) + ' more.');
     lines.push('');
   }
@@ -723,7 +819,7 @@ CC.tableCsv = function(res){
   function q(v){ v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
   var head = ['Entry Number', 'What to do', '80-day line', 'Days left', 'Liquidation date', 'Liquidation status', 'Importer number', 'Filer code', 'Entry type', 'IEEPA lines', 'IEEPA duty (USD)', 'Notes'];
   var rows = res.list.map(function(x){
-    return [x.en, CC.ROUTES[x.route], x.deadline != null && x.liq != null ? CC.fmtDay(x.deadline) : '', x.daysLeft != null && x.liq != null && x.liq <= res.sum.today ? x.daysLeft : '', x.liq != null ? CC.fmtDay(x.liq) : '', x.liqStatus,
+    return [x.en, CC.ROUTES[x.route], x.deadline != null ? CC.fmtDay(x.deadline) : '', x.daysLeft != null ? x.daysLeft : '', x.liq != null ? CC.fmtDay(x.liq) : '', x.liqStatus,
             CC.fmtIor(x.ior), x.filer, x.types.join(' '), x.lines || '', x.duty != null ? x.duty.toFixed(2) : '', x.issues.map(function(i){ return i.text; }).join(' | ')];
   });
   return [head].concat(rows).map(function(r){ return r.map(q).join(','); }).join('\r\n') + '\r\n';
@@ -750,6 +846,7 @@ CC.sample = function(today){
   e(1149, '01 - Consumption - Free and Dutiable', A, 'Not Liquidated', null, '', [['8504.40.9580', '5,200.00', '0.00'], ['9903.03.01', '0.00', '520.00']]);
   e(1153, '01 - Consumption - Free and Dutiable', B, 'Liquidated', -77, '', [['9401.71.0031', '31,900.00', '0.00'], ['9903.01.25', '0.00', '3,190.00'], ['9903.02.59', '0.00', '6,380.00']]);
   e(1160, '01 - Consumption - Free and Dutiable', B, 'Not Liquidated', null, '', [['9401.71.0031', '28,150.00', '0.00'], ['9903.01.25', '0.00', '2,815.00'], ['9903.02.59', '0.00', '5,630.00']]);
+  e(1188, '31 - Warehouse Withdrawal for Consumption', B, 'Liquidated', -22, '', [['6204.62.4011', '9,400.00', '1,569.80'], ['9903.01.25', '0.00', '940.00']]);
   e(1174, '21 - Warehouse', B, 'Not Liquidated', null, '', [['6204.62.4011', '11,300.00', '1,887.10'], ['9903.01.25', '0.00', '1,130.00']]);
   rows.push(['Grand Total', '', '', '', '', '', '', '', '', '']);
   return rows;
@@ -794,19 +891,23 @@ var SRC = (function(){
     if(m && m[2] && seen.indexOf(v.slice(0, -2)) < 0 && shared.indexOf(v.slice(0, -2)) < 0){ shared.push(v.slice(0, -2)); localStorage.setItem('cc.shared', JSON.stringify(shared.slice(-20))); }
     if(m && m[2] && seen.indexOf(v.slice(0, -2)) >= 0){ VIA_EV = ''; v = v.slice(0, -2); }
   }catch(e){}
+  if(v && !OWN_RE.test(v) && !/^selftest\d{0,4}$/.test(v) && v !== 'share'){ v = 'other'; if(VIA_EV) VIA_EV = 'other'; }
   try{
     if(!v && q && q.get('a')) v = 'aff';
-    if(v){ sessionStorage.setItem('cc.src', v); return viaGroup(v); }
-    return viaGroup(sessionStorage.getItem('cc.src') || '');
+    if(v){ sessionStorage.setItem('cc.src', v); if(v.indexOf('selftest') !== 0) localStorage.setItem('cc.srcl', JSON.stringify({v: v, t: Date.now()})); return viaGroup(v); }
+    var ss = sessionStorage.getItem('cc.src'); if(ss) return viaGroup(ss);
+    var l = JSON.parse(localStorage.getItem('cc.srcl') || 'null');   // a letter reader who comes back another day in a new tab
+    if(l && l.v && Date.now() - l.t < 30 * 864e5){ sessionStorage.setItem('cc.src', l.v); return viaGroup(l.v); }
+    return '';
   }catch(e){ return viaGroup(v); }
 })();
 function shareLink(){
   var seen = seenVias(), own = seen.length ? String(seen[seen.length - 1]) : '';
   return SITE + '?via=' + (/^(cp[ac]-[a-z0-9]{4}|cpb\d{4})$/.test(own) ? own + '-s' : 'share');
 }
-var FUNNEL_EV = {'tool-start':1, 'check-done':1, 'cape-csv':1, 'pro-view':1, 'pro-limit':1, 'buy-click':1, 'pro-unlocked':1, 'pro-gift':1, 'share-copy':1, 'result-file':1};
+var FUNNEL_EV = {'tool-start':1, 'check-done':1, 'cape-csv':1, 'pro-view':1, 'pro-limit':1, 'buy-click':1, 'bought-return':1, 'pro-unlocked':1, 'pro-gift':1, 'share-copy':1, 'result-file':1};
 var ALL_EV = ['tool-start','file-csv','file-xlsx','file-unread','paste-used','sample-open','check-done','result-file','cape-csv','fix-csv','calendar','print-list','table-csv','broker-note','broker-copy',
-              'by-filer','urgent-shown','late-shown','pro-view','pro-limit','buy-click','buy-life','bought-return','pro-unlocked','pro-notfound','pro-gift','share-copy','forget',
+              'by-filer','urgent-shown','late-shown','wall-shown','limit-cape','sample-export','big-check','pro-view','pro-limit','buy-click','buy-life','bought-return','pro-unlocked','pro-notfound','pro-gift','share-copy','forget',
               'u-start','u-result','u-export','u-wall','u-return','u-size-1','u-size-2','u-size-3-5','u-size-6-10','u-size-11-20','u-size-21-50','u-size-51+'];
 var ONCE = {}, QUEUE = [], SENDING = false, GC_READY = 0, HUSH = false;
 var SELFTEST = SRC.indexOf('selftest') === 0;   // self-tests send only "<event>.selftest*", never the real counts
@@ -824,9 +925,12 @@ function drain(){
   if(!GC_READY){ GC_READY = Date.now(); }
   if(Date.now() - GC_READY < 1500){ SENDING = true; setTimeout(function(){ SENDING = false; drain(); }, 1500 - (Date.now() - GC_READY)); return; }
   var n = QUEUE.shift(); SENDING = true;
-  try{ window.goatcounter.count({path: n, title: n, event: true}); if(PERSIST[n]) onceMark(n); }catch(e){}
+  try{ window.goatcounter.count({path: n, title: n, event: true}); if(PERSIST[n]) onceMark(n); sentSize(n); }catch(e){}
   setTimeout(function(){ SENDING = false; drain(); }, 700);
 }
+/* hits still queued when the tab closes are kept for 30 minutes and sent on the next load (r1b #2) */
+window.addEventListener('pagehide', function(){ if(SELFTEST) return; try{ if(QUEUE.length) localStorage.setItem('cc.q', JSON.stringify({t: Date.now(), q: QUEUE.slice(0, 60)})); else localStorage.removeItem('cc.q'); }catch(e){} });
+(function(){ if(SELFTEST) return; try{ var o = JSON.parse(localStorage.getItem('cc.q') || 'null'); localStorage.removeItem('cc.q'); if(o && Date.now() - o.t < 30 * 60000 && Array.isArray(o.q)) o.q.forEach(function(n){ if(typeof n === 'string' && n.length < 80) QUEUE.push(n); }); }catch(e){} })();
 /* these count people, not page loads: once per browser, kept in storage */
 var PERSIST = {'tool-start':1, 'check-done':1, 'bought-return':1, 'cape-csv':1, 'result-file':1, 'calendar':1, 'broker-note':1, 'share-copy':1};
 function onceGet(){ var d = lsGet('cc.once', {}); return d && typeof d === 'object' ? d : {}; }
@@ -850,8 +954,14 @@ function uSize(c){
   try{ var h = parseInt(localStorage.getItem('cc.u.size'), 10); if(h >= 0 && h < U_BANDS.length && h > U_SZ) U_SZ = h; }catch(e){}
   if(k <= U_SZ) return;
   for(var i = U_SZ + 1; i <= k; i++) uSend('u-size-' + U_BANDS[i][1]);
-  U_SZ = k; try{ localStorage.setItem('cc.u.size', String(k)); }catch(e){}
+  U_SZ = k;   // queued; cc.u.size moves only when the hit has gone out (sentSize), so a closed tab sends them again next time
 }
+function sentSize(n){
+  var m = /^u-size-([0-9+-]+)$/.exec(n); if(!m) return;
+  var i = -1; U_BANDS.forEach(function(b, j){ if(b[1] === m[1]) i = j; });
+  try{ var h = parseInt(localStorage.getItem('cc.u.size'), 10); if(!(h >= i)) localStorage.setItem('cc.u.size', String(i)); }catch(e){}
+}
+function dayOnce(key){ var d = uToday(); try{ if(+localStorage.getItem(key) === d) return false; localStorage.setItem(key, String(d)); }catch(e){} return true; }   // once per browser per day
 function uToday(){ var d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
 function uDay(own, atLoad){
   if(SELFTEST) return;
@@ -859,7 +969,7 @@ function uDay(own, atLoad){
     var t = parseInt(localStorage.getItem('cc.u.day'), 10);
     if(!own){ if(atLoad) localStorage.removeItem('cc.u.day'); return; }
     if(!(t > 0)) localStorage.setItem('cc.u.day', String(uToday()));
-    else if(atLoad && t < uToday()) uOnce('u-return');
+    else if(atLoad && t < uToday() && dayOnce('cc.u.ret')) uOnce('u-return');
   }catch(e){}
 }
 
@@ -879,16 +989,23 @@ function save(){
   if(S.sample) return;
   var n = Object.keys(S.E).length;
   if(!n){ try{ localStorage.removeItem(KEY); }catch(e){} return; }
-  if(n > SAVE_MAX) return;
-  lsSet(KEY, {v: 1, t: Date.now(), E: S.E, notes: S.notes, by: S.by});
+  S.big = n > SAVE_MAX;
+  if(S.big || !lsSet(KEY, {v: 1, t: Date.now(), E: S.E, notes: S.notes, by: S.by})){ S.big = true; try{ localStorage.removeItem(KEY); }catch(e){} trackOnce('big-check'); }
+}
+/* files dropped while a check from an earlier visit is saved: add to it, or start a new one (r1b #12) */
+function freshOrAdd(){
+  if(S.sample){ var st = lsGet(KEY, null); S = {E: {}, notes: [], sample: false, by: S.by}; if(st && st.v === 1 && st.E && Object.keys(st.E).length){ S.E = st.E; S.notes = st.notes || []; S.saved = st.t; } }
+  var n = Object.keys(S.E).length;
+  if(n && !S.thisTab && !confirm('A check of ' + n + ' entr' + (n === 1 ? 'y' : 'ies') + ' is saved in this browser. Add these files to it?\n\nOK: add them. Cancel: start a new check with only these files.')){ S = {E: {}, notes: [], sample: false, by: S.by}; }
+  S.thisTab = true;
 }
 
 /* ---------- Pro ---------- */
 var PRO = lsGet(PROKEY, null); if(!PRO || typeof PRO !== 'object') PRO = {};
 function isPro(){ return !!(PRO.email || PRO.gift); }
-function locked(){ return !isPro() && !S.sample && RES && RES.list.length > FREE_N; }
+function locked(){ return !!(!isPro() && !S.sample && RES && RES.list.length > FREE_N); }
 function gate(ev){
-  track('pro-limit'); if(ev) track(ev);
+  trackOnce('pro-limit'); if(ev) trackOnce(ev); scrolled = true;
   say('That needs Pro (' + BUY.life.price + ' once). Free covers checks of up to ' + FREE_N + ' entries.');
   var b = $('proSec'); if(b) b.scrollIntoView({behavior: 'smooth'});
 }
@@ -898,7 +1015,7 @@ var xlsxP = null;
 function loadXlsx(){
   if(window.XLSX) return Promise.resolve(window.XLSX);
   if(xlsxP) return xlsxP;
-  xlsxP = new Promise(function(ok, no){ var s = document.createElement('script'); s.src = XLSX_URL; s.onload = function(){ window.XLSX ? ok(window.XLSX) : no(new Error('no XLSX')); }; s.onerror = function(){ xlsxP = null; no(new Error('load')); }; document.head.appendChild(s); });
+  xlsxP = new Promise(function(ok, no){ var s = document.createElement('script'), t = setTimeout(function(){ xlsxP = null; no(new Error('load')); }, 20000); s.src = XLSX_URL; s.onload = function(){ clearTimeout(t); window.XLSX ? ok(window.XLSX) : no(new Error('no XLSX')); }; s.onerror = function(){ clearTimeout(t); xlsxP = null; no(new Error('load')); }; document.head.appendChild(s); });
   return xlsxP;
 }
 function readFile(f){
@@ -917,15 +1034,15 @@ function readFile(f){
 }
 function takeFiles(list){
   var fs = Array.prototype.slice.call(list || []); if(!fs.length) return;
-  if(S.sample){ S = {E: {}, notes: [], sample: false, by: S.by}; }
+  freshOrAdd();
   $('fileList').innerHTML = '<li>Reading ' + fs.length + ' file' + (fs.length > 1 ? 's' : '') + '…</li>';
   var all = [];
   fs.reduce(function(p, f){
     return p.then(function(){ return readFile(f).then(function(ts){ ts.forEach(function(t){ all.push(t); }); }, function(err){ track('file-unread'); S.notes.push({name: f.name, kind: 'unread', entries: 0, rows: 0, bad: [], why: /load/.test(String(err && err.message)) ? 'The Excel reader didn\'t load (no connection?). Save the report as CSV and drop that.' : 'This file couldn\'t be read. Save it as CSV (Comma delimited) and drop that.'}); }); });
   }, Promise.resolve()).then(function(){
-    all.forEach(function(t){ S.notes.push(CC.addTable(S.E, t.rows, t.name)); });
-    trackOnce('tool-start');
-    if(Object.keys(S.E).length) uOnce('u-start');
+    var got = 0;
+    all.forEach(function(t){ var nt = CC.addTable(S.E, t.rows, t.name); S.notes.push(nt); got += nt.entries; });
+    if(got){ trackOnce('tool-start'); uOnce('u-start'); }
     afterInput();
   });
 }
@@ -964,21 +1081,21 @@ function render(){
   if(S.by === 'ior' && !s.anyIor && s.n > 0) sub += ' Your files don\'t show the importer number, so everything goes in one file: CBP rejects entries whose importer of record isn\'t the account that uploads ("Account Mismatch").';
   $('resSub').innerHTML = sub;
   function tile(cls, n, l, d){ return '<div class="t ' + cls + '"><div class="n">' + n + '</div><div class="l">' + l + '</div><div class="d">' + d + '</div></div>'; }
-  var soonN = RES.list.filter(function(x){ return x.route === 'ready' && x.daysLeft != null && x.liq != null && x.liq <= s.today && x.daysLeft <= CC.URGENT; }).length;
+  var soonN = s.urgent;
   $('tally').innerHTML =
-    tile('go', R.ready, 'Upload now', D.ready ? money(D.ready) + ' IEEPA duty' : 'IEEPA duty not in the file') +
-    tile('soon', soonN, 'Closing within ' + CC.URGENT + ' days', soonN ? 'Upload these first' : 'None this close') +
-    tile('', R.fix + R.wait, 'Fix or wait', R.fix + R.wait ? 'A correction or CBP comes first' : 'Nothing held up') +
+    tile('go', R.ready, 'Upload now', (D.ready ? money(D.ready) + ' IEEPA duty' : 'IEEPA duty not in the file') + (s.unk ? '; ' + s.unk + ' without a liquidation date' : '')) +
+    tile('soon', soonN, 'Closing within ' + CC.URGENT + ' days', soonN ? 'Deal with these first' : 'None this close') +
+    tile('', R.fix + R.wait + R.verify, 'Fix, check or wait', R.fix + R.wait + R.verify ? 'Something comes first' : 'Nothing held up') +
     tile('no', R.late + R.blocked + R.none + R.filed + R.bad, 'Not in the file', (R.late ? R.late + ' past 80 days' + (D.late ? ' (' + money(D.late) + ')' : '') : 'none past 80 days') + (R.blocked ? ', ' + R.blocked + ' refused' : '') + (R.filed ? ', ' + R.filed + ' already accepted' : ''));
   if(s.next != null){
-    var nx = RES.list.filter(function(x){ return x.route === 'ready' && x.deadline === s.next; });
+    var nx = RES.list.filter(function(x){ return x.daysLeft != null && x.deadline === s.next && (x.route === 'ready' || x.route === 'fix' || x.route === 'verify'); });
     $('next').hidden = false;
     $('next').innerHTML = 'Next 80-day line: <span class="mono">' + CC.fmtDay(s.next) + '</span> (' + (s.next - s.today) + ' day' + (s.next - s.today === 1 ? '' : 's') + ') for ' + nx.length + ' entr' + (nx.length === 1 ? 'y' : 'ies') + (L ? '.' : ': <span class="mono">' + nx.slice(0, 6).map(function(x){ return CC.fmtEntry(x.en); }).join(', ') + (nx.length > 6 ? '…' : '') + '</span>.');
   } else $('next').hidden = true;
   renderDeliver(L);
   renderFilters();
   renderTable(L);
-  if(L && !S.sample){ uOnce('u-wall'); trackOnce('wall-shown'); }
+  if(L && !S.sample && !U_ONCE['u-wall'] && dayOnce('cc.uw')){ uOnce('u-wall'); trackOnce('wall-shown'); }
   $('printMeta').textContent = 'Checked ' + CC.fmtDay(s.today) + ' · ' + s.n + ' entries · samsbench.com/cape-check';
 }
 function renderDeliver(L){
@@ -997,7 +1114,7 @@ function renderDeliver(L){
   fx.forEach(function(f, i){
     h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="fix" data-i="' + i + '" type="button">⬇ After the fix: ' + f.entries.length + ' entries<small>Upload once your broker has corrected them</small></button>';
   });
-  var hasCal = RES.list.some(function(x){ return x.route === 'ready' && x.deadline != null && x.liq != null; });
+  var hasCal = RES.list.some(function(x){ return (x.route === 'ready' || x.route === 'fix' || x.route === 'verify') && x.daysLeft != null; });
   if(hasCal) h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="ics" type="button">📅 Deadlines to your calendar<small>Each 80-day line, reminder a week before</small></button>';
   h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="mail" type="button">✉ Note to your customs broker<small>Written out with the entry numbers</small></button>';
   h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="print" type="button">🖨 Print the entry list<small>Or save it as PDF</small></button>';
@@ -1015,12 +1132,11 @@ function renderTable(L){
   var h = '<table class="ents"><thead><tr><th>Entry</th><th>What to do</th><th>Last day for CAPE</th><th>Liquidation</th><th>IEEPA duty</th><th>Why</th></tr></thead><tbody>';
   show.slice(0, 1500).forEach(function(x){
     var dl = '';
-    if(x.deadline != null){
-      if(x.route === 'ready' && x.liq != null && x.liq <= s.today) dl = '<span class="mono">' + CC.fmtDay(x.deadline) + '</span><br><span class="days' + (x.daysLeft <= CC.URGENT ? ' hot' : '') + '">' + x.daysLeft + ' day' + (x.daysLeft === 1 ? '' : 's') + ' left</span>';
-      else if(x.route === 'ready') dl = '<span class="mono">' + CC.fmtDay(x.deadline) + '</span><br><span>after it liquidates</span>';
-      else if(x.route === 'late') dl = '<span class="mono">' + CC.fmtDay(x.deadline) + '</span><br><span class="days hot">closed</span>';
-      else dl = '<span class="mono">' + CC.fmtDay(x.deadline) + '</span>';
-    } else if(x.route === 'ready') dl = x.unk ? 'Not in your file' : 'Not liquidated: no line yet';
+    if(x.daysLeft != null) dl = '<span class="mono">' + CC.fmtDay(x.deadline) + '</span><br><span class="days' + (x.daysLeft <= CC.URGENT ? ' hot' : '') + '">' + (x.daysLeft === 0 ? 'last day' : x.daysLeft + ' day' + (x.daysLeft === 1 ? '' : 's') + ' left') + '</span>';
+    else if(x.route === 'late') dl = '<span class="mono">' + CC.fmtDay(x.deadline) + '</span><br><span class="days hot">closed</span>';
+    else if(x.deadline != null) dl = '<span class="mono">' + CC.fmtDay(x.deadline) + '</span><br><span>if it liquidates as set</span>';
+    else if(x.unk) dl = '<b>Date not in your file</b>';
+    else if(x.route === 'ready') dl = 'Not liquidated: no line yet';
     var lq = x.liq != null ? '<span class="mono">' + CC.fmtDay(x.liq) + '</span>' + (x.liqStatus ? '<br>' + esc(x.liqStatus) : '') : esc(x.liqStatus || '–');
     var iss = x.issues.length ? '<ul class="iss">' + x.issues.map(function(i){ return '<li class="' + i.level + '">' + esc(i.text) + '</li>'; }).join('') + '</ul>' : '<span>' + esc(ROUTE_HELP[x.route]) + '</span>';
     h += '<tr><td class="en" data-l="Entry">' + esc(CC.fmtEntry(x.en)) + (x.ior ? '<br><small>IOR ' + esc(CC.fmtIor(x.ior)) + '</small>' : '') + '</td>' +
@@ -1030,6 +1146,7 @@ function renderTable(L){
   });
   h += '</tbody></table>';
   if(!L && list.length > 1500) h += '<p>Showing the first 1,500 of ' + list.length + '. Every entry is in the files and the spreadsheet.</p>';
+  if(L && FILTER !== 'all' && show.length < list.length) h += '<p><b>' + (list.length - show.length) + ' more in "' + esc(CC.ROUTES[FILTER]) + '"</b> open with Pro.</p>';
   $('tableWrap').innerHTML = h;
   var mb = $('moreBox');
   if(L){
@@ -1043,8 +1160,10 @@ function renderFiles(){
   S.notes.forEach(function(n){
     var k = {lines: 'HTS lines', header: 'Liquidation', result: 'CAPE result', list: 'Entry numbers', unknown: 'Not read', unread: 'Not read'}[n.kind] || n.kind;
     h += '<li><span class="kind">' + esc(k) + '</span><b>' + esc(n.name) + '</b>: ' + (n.kind === 'unread' ? '<span class="err">' + esc(n.why) + '</span>' : n.kind === 'unknown' ? '<span class="err">No "Entry Summary Number" column and no entry numbers found.</span>' : n.entries + ' entr' + (n.entries === 1 ? 'y' : 'ies') + (n.rows && n.rows !== n.entries ? ' from ' + n.rows + ' rows' : '')) +
+         (n.filled ? ' · ' + n.filled + ' rows without an entry number were read as the entry above them' : '') + (n.dupLines ? ' · ' + n.dupLines + ' lines already read from another file, counted once' : '') +
          (n.bad && n.bad.length ? ' <span class="err">· ' + n.bad.length + ' not read as entry numbers: <span class="bad-list">' + n.bad.slice(0, 5).map(esc).join(', ') + (n.bad.length > 5 ? '…' : '') + '</span></span>' : '') + '</li>';
   });
+  if(S.big) h += '<li class="err">This check is too big to keep in the browser (over ' + SAVE_MAX.toLocaleString('en-US') + ' entries). Download your files now; next time, drop the reports again.</li>';
   if(S.notes.length) h += '<li><a href="#" id="clearAll">Start over with other files</a></li>';
   $('fileList').innerHTML = h;
 }
@@ -1055,7 +1174,7 @@ function download(name, text, type){
   a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
-function exported(ev){ trackOnce(ev); if(own()) uOnce('u-export'); }
+function exported(ev){ if(S.sample){ trackOnce('sample-export'); return; } trackOnce(ev); uOnce('u-export'); }
 function deliver(kind, i){
   if(!RES) return;
   if(locked()){ gate('limit-' + kind); return; }
@@ -1065,7 +1184,7 @@ function deliver(kind, i){
   else if(kind === 'ics'){ var c = CC.ics(RES.list, s.today, stamp); if(c){ download('CAPE_deadlines_' + CC.isoDay(s.today) + '.ics', c, 'text/calendar'); exported('calendar'); } }
   else if(kind === 'table'){ download('CAPE_entry_list_' + CC.isoDay(s.today) + '.csv', CC.tableCsv(RES)); exported('table-csv'); }
   else if(kind === 'print'){ FILTER = 'all'; renderFilters(); renderTable(false); exported('print-list'); setTimeout(function(){ window.print(); }, 50); }
-  else if(kind === 'mail'){ $('mailText').value = CC.brokerEmail(RES); trackOnce('broker-note'); try{ $('mailDlg').showModal(); }catch(e){ $('mailDlg').setAttribute('open', ''); } }
+  else if(kind === 'mail'){ $('mailText').value = CC.brokerEmail(RES); if(S.sample) trackOnce('sample-export'); else trackOnce('broker-note'); try{ $('mailDlg').showModal(); }catch(e){ $('mailDlg').setAttribute('open', ''); } }
 }
 
 /* ---------- Pro purchase ---------- */
@@ -1090,6 +1209,7 @@ function unlock(){
   if(unlocking) return;
   if(!v){ msg.innerHTML = '<span class="err">Type the email you paid with, or your gift code.</span>'; return; }
   if(v.indexOf('@') < 0){
+    unlocking = true; setTimeout(function(){ unlocking = false; }, 2500);
     if(!window.crypto || !crypto.subtle){ msg.innerHTML = '<span class="err">This browser can\'t check codes. Try another browser.</span>'; return; }
     sha256hex(v.toUpperCase().replace(/\s+/g, '')).then(function(hx){ return giftAsk(hx).then(function(ok){ return [hx, ok]; }); }).then(function(x){
       if(x[1]){ PRO = {gift: x[0].slice(0, 12)}; lsSet(PROKEY, PRO); track('pro-gift'); track('gift-' + x[0].slice(0, 8)); msg.textContent = ''; unlocked(); say('Pro unlocked.'); }
@@ -1098,7 +1218,7 @@ function unlock(){
     return;
   }
   unlocking = true; msg.textContent = 'Checking…';
-  fetch(VERIFY_URL, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({app: APP_KEY, email: v})})
+  fetch(VERIFY_URL, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({app: APP_KEY, email: v.toLowerCase()})})
     .then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.json(); })
     .then(function(j){
       unlocking = false;
@@ -1113,10 +1233,12 @@ function buyClick(e, a){
   if(e.ctrlKey || e.metaKey || e.shiftKey){ track('buy-click'); track('buy-life'); return; }
   e.preventDefault(); if(buying) return; buying = true;
   var url = a.href, names = SELFTEST ? ['buy-click.' + SRC, 'buy-life.' + SRC] : SRC ? ['buy-click.' + SRC, 'buy-click', 'buy-life'] : ['buy-click', 'buy-life'];
+  var waiting = QUEUE.filter(function(n){ return /^u-/.test(n); }).concat(QUEUE.filter(function(n){ return !/^u-/.test(n); })).slice(0, 8);   // what hasn't gone out yet, u-* first
+  QUEUE.length = 0; names = names.concat(waiting);
   var gc = window.goatcounter && window.goatcounter.count;
   function hit(n){ try{ window.goatcounter.count({path: n, title: n, event: true}); }catch(err){} }
-  if(gc) names.forEach(function(n, i){ setTimeout(function(){ hit(n); }, i * 350); });   // straight to count.js: the page is about to leave
-  setTimeout(function(){ location.href = url; }, gc ? names.length * 350 + 100 : 150);
+  if(gc) names.forEach(function(n, i){ setTimeout(function(){ hit(n); sentSize(n); }, i * 300); });   // straight to count.js: the page is about to leave
+  setTimeout(function(){ location.href = url; }, gc ? names.length * 300 + 150 : 150);
   setTimeout(function(){ buying = false; }, 3000);
 }
 
@@ -1125,13 +1247,12 @@ var drop = $('drop');
 ['dragenter', 'dragover'].forEach(function(t){ document.addEventListener(t, function(e){ e.preventDefault(); drop.classList.add('over'); }); });
 ['dragleave', 'drop'].forEach(function(t){ document.addEventListener(t, function(e){ e.preventDefault(); if(t === 'drop' || e.target === drop) drop.classList.remove('over'); }); });
 document.addEventListener('drop', function(e){ if(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) takeFiles(e.dataTransfer.files); });
-drop.addEventListener('click', function(e){ if(e.target.id === 'sampleBtn') return; $('file').click(); });
-drop.addEventListener('keydown', function(e){ if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('file').click(); } });
+$('pick').addEventListener('click', function(){ $('file').click(); });
+drop.addEventListener('click', function(e){ if(e.target === drop || (e.target.tagName === 'H3' || e.target.tagName === 'P') && drop.contains(e.target)) $('file').click(); });
 $('file').addEventListener('change', function(){ takeFiles(this.files); this.value = ''; });
 $('sampleBtn').addEventListener('click', function(e){
   e.stopPropagation();
-  var keep = own() ? confirm('Show the sample? Your own check stays saved in this browser and comes back when you drop your files again.') : true;
-  if(!keep) return;
+  if(own() && !confirm('Show the sample? Your own check stays saved in this browser: reload the page, or drop files and choose to add them, to get it back.')) return;
   S = {E: {}, notes: [], sample: true, by: S.by};
   S.notes.push(CC.addTable(S.E, CC.sample(CC.today()), 'sample ES-003 (made up)'));
   track('sample-open'); renderFiles(); run(false);
@@ -1139,7 +1260,7 @@ $('sampleBtn').addEventListener('click', function(e){
 });
 $('pasteGo').addEventListener('click', function(){
   var t = $('paste').value; if(!t.trim()){ say('Paste entry numbers first.'); return; }
-  if(S.sample) S = {E: {}, notes: [], sample: false, by: S.by};
+  freshOrAdd();
   var rows = CC.pasteToRows(t), note;
   if(rows) note = CC.addTable(S.E, rows, 'pasted table');
   if(!rows || note.kind === 'unknown'){
@@ -1148,8 +1269,8 @@ $('pasteGo').addEventListener('click', function(){
     Object.keys(tmp).forEach(function(k){ if(!S.E[k]) S.E[k] = tmp[k]; });
     note = {name: 'pasted entry numbers', kind: found.length ? 'list' : 'unknown', entries: found.length, rows: found.length, bad: []};
   }
-  S.notes.push(note); track('paste-used'); trackOnce('tool-start');
-  if(note.entries) uOnce('u-start');
+  S.notes.push(note); track('paste-used');
+  if(note.entries){ trackOnce('tool-start'); uOnce('u-start'); }
   afterInput();
 });
 document.querySelectorAll('input[name=by]').forEach(function(r){ if(r.value === S.by) r.checked = true; r.addEventListener('change', function(){ S.by = this.value; if(S.by === 'filer') trackOnce('by-filer'); save(); run(false); }); });
@@ -1166,7 +1287,7 @@ document.addEventListener('click', function(e){
     S = {E: {}, notes: [], sample: false, by: S.by}; try{ localStorage.removeItem(KEY); localStorage.removeItem('cc.u.day'); }catch(err){}
     RES = null; renderFiles(); $('res').hidden = true; if(t.id === 'forget') track('forget'); say('Forgotten.');
   }
-  else if(t.id === 'moreBuy'){ $('proSec').scrollIntoView({behavior: 'smooth'}); }
+  else if(t.id === 'moreBuy'){ scrolled = true; $('proSec').scrollIntoView({behavior: 'smooth'}); }
   else if(t.id === 'shareBtn'){
     var link = shareLink();
     (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function(){ say('Link copied: ' + link); }, function(){ prompt('Copy this link:', link); });
@@ -1176,10 +1297,11 @@ document.addEventListener('click', function(e){
 $('mailCopy').addEventListener('click', function(){
   var t = $('mailText');
   (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(function(){ say('Copied. Paste it into an email and attach the CSV file(s).'); }, function(){ t.select(); document.execCommand('copy'); say('Copied.'); });
-  trackOnce('broker-copy'); if(own()) uOnce('u-export');
+  if(S.sample) trackOnce('sample-export'); else { trackOnce('broker-copy'); uOnce('u-export'); }
 });
 $('mailClose').addEventListener('click', function(){ try{ $('mailDlg').close(); }catch(e){ $('mailDlg').removeAttribute('open'); } });
 $('btnUnlock').addEventListener('click', unlock);
+$('buyLife').addEventListener('auxclick', function(e){ if(e.button === 1){ track('buy-click'); track('buy-life'); } });
 $('proKey').addEventListener('keydown', function(e){ if(e.key === 'Enter') unlock(); });
 
 /* the line that moves every day */
@@ -1187,10 +1309,10 @@ $('proKey').addEventListener('keydown', function(e){ if(e.key === 'Enter') unloc
 
 renderPro(); renderFiles();
 if(own()){ run(false); }
-var scrolled = false; window.addEventListener('scroll', function(){ if(window.scrollY > 200) scrolled = true; }, {passive: true});
+var scrolled = false; window.addEventListener('wheel', function(){ scrolled = true; }, {passive: true}); window.addEventListener('touchmove', function(){ scrolled = true; }, {passive: true}); window.addEventListener('keydown', function(e){ if(/Page|Arrow|Space|End|Home/.test(e.key) || e.key === ' ') scrolled = true; });
 try{ var seenPro = false, proT = 0; new IntersectionObserver(function(es){ es.forEach(function(x){
   clearTimeout(proT);
-  if(x.isIntersecting && !seenPro && !isPro()) proT = setTimeout(function(){ if(!scrolled) return; seenPro = true; track('pro-view'); }, 2000);
+  if(x.isIntersecting && !seenPro && !isPro()) proT = setTimeout(function(){ if(!scrolled) return; seenPro = true; if(dayOnce('cc.pv')) track('pro-view'); }, 2000);
 }); }, {threshold: 0.4}).observe($('proSec')); }catch(e){}
 if(SELFTEST){ window.goatcounter = window.goatcounter || {}; window.goatcounter.no_onload = true; }   // a self-test is not a visit: only the tagged events
 if(GC_CODE){ var gs = document.createElement('script'); gs.async = true; gs.src = '//gc.zgo.at/count.js'; gs.setAttribute('data-goatcounter', 'https://' + GC_CODE + '.goatcounter.com/count'); document.head.appendChild(gs); }
@@ -1206,6 +1328,7 @@ if(GC_CODE){ var gs = document.createElement('script'); gs.async = true; gs.src 
   if(boughtNow){ trackOnce('bought-return'); seenPro = true; renderPro(); if(!isPro()) setTimeout(function(){ $('proSec').scrollIntoView(); $('proKey').focus(); }, 400); }
   var n = own() ? Object.keys(S.E).length : 0; uDay(n > 0, true); if(n > 0 && RES) uSize(RES.list.length);
   if(via.indexOf('selftest') === 0 && q.get('fire') === 'all') ALL_EV.forEach(function(n){ track(n); });   // live check only: every event once, all tagged .selftest*
+  else if(via){ try{ q.delete('via'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash); }catch(e){} }
 })();
 window.CCP = {state: function(){ return S; }, res: function(){ return RES; }, pending: function(){ return QUEUE.length + (SENDING ? 1 : 0); }, queue: function(){ return QUEUE.slice(); }, locked: locked};   // for tests
 })();
