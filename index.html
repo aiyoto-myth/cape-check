@@ -309,7 +309,7 @@ CC.TIGHT = 5;            // CBP checks the 80 days in its batch run after the up
 /* ENTRY TYPE NOT ALLOWED: 08, 09, 23, 47 (Pub. 5612-0626); 21 and 22 since July 7, 2026 (CSMS 69127837) */
 CC.BLOCK_TYPES = {'08': 'Duty deferral (08)', '09': 'Reconciliation (09)', '21': 'Warehouse (21)', '22': 'Rewarehouse (22)', '23': 'TIB (23)', '47': 'Drawback (47)'};
 CC.WITHDRAWAL_TYPES = {'31': 1, '32': 1, '34': 1, '38': 1};
-CC.ADCVD_TYPES = {'03': 1, '07': 1, '34': 1, '38': 1};
+CC.ADCVD_TYPES = {'03': 1, '07': 1};   // 34 and 38 are warehouse withdrawals, which CSMS 69127837 says CAPE accepts
 var TYPE_WORDS = [[/re-?warehouse/i, '22'], [/warehouse withdrawal.*(ad|antidumping|countervail)/i, '34'], [/warehouse withdrawal/i, '31'], [/warehouse/i, '21'],
   [/temporary import|\btib\b/i, '23'], [/duty deferral/i, '08'], [/reconciliation/i, '09'], [/drawback/i, '47'], [/antidumping|countervailing|ad\/cvd/i, '03'], [/informal/i, '11'], [/free and dutiable|consumption/i, '01']];
 
@@ -454,6 +454,8 @@ CC.findHeader = function(rows){
 var HTS_RE = /\b9903\.?0([123])\.?(\d{2})\b/;
 function htsKind(v, strict){
   if(typeof v === 'number' && v > 9903 && v < 9904) v = v.toFixed(4);   // 9903.0120 saved as a number reads 9903.012
+  var parts = String(v == null ? '' : v).trim().split(/[\s,;\/|]+/).filter(Boolean);
+  if(parts.length > 1){ var kinds = parts.map(function(x){ return htsKind(x, strict); }); return kinds.indexOf('ieepa') >= 0 ? 'ieepa' : kinds.indexOf('s122') >= 0 ? 's122' : ''; }   // a hand-made sheet with the 7501's tariff numbers in one cell
   var s = String(v == null ? '' : v).replace(/\s/g, ''), m = strict ? /^9903\.0([123])\.(\d{2})/.exec(s) : HTS_RE.exec(s);
   if(!m && !strict){ var d = s.replace(/[.\-]/g, ''); m = /^99030([123])(\d{2})\d*$/.exec(d); }
   if(!m) return '';
@@ -493,7 +495,7 @@ CC.addTable = function(E, rows, name, opts){
     found.forEach(function(x){ var e = E[x.en] || (E[x.en] = blankEntry(x.en)); e.sources[name] = 1; if(x.fixed) e.fixed = x.fixed; if(x.loose){ e.loose = true; note.loose++; } });
     note.kind = found.length ? 'list' : 'unknown'; note.entries = found.length; return note;
   }
-  var m = hd.map, seen = {}, occ = {}, prevE = null, touched = {}, pendingFix = {}, headings = [];
+  var m = hd.map, seen = {}, occ = {}, prevE = null, touched = {}, pendingFix = {}, headings = [], groupIor = null, groupIorShow = '';
   var headText = (rows[hd.row] || []).map(hnorm).join('|');
   note.cols = Object.keys(m);
   if(m.claimNo != null && m.claim == null && m.bareStatus != null) m.claim = m.bareStatus;   // CBP's Claim Details: CLAIM_NUMBER, ENTRY_NUMBER, STATUS, ERROR_DESCRIPTION
@@ -512,6 +514,8 @@ CC.addTable = function(E, rows, name, opts){
     var others = row.some(function(v, i){ return i !== m.entry && txt(v) !== ''; });
     if(rawE == null || txt(rawE) === ''){
       /* grouped exports print the entry number once and leave it blank on its other lines */
+      var onlyIor = m.ior != null && row.every(function(v, i){ return i === m.ior || txt(v) === ''; });
+      if(onlyIor){ prevE = null; groupIor = CC.normIor(cell(row, m.ior)) || null; groupIorShow = txt(cell(row, m.ior)); note.iorRows = (note.iorRows || 0) + 1; continue; }   // a group label "Importer 41-2638011-00": not part of the entry above
       if(prevE && others && !isResult && (m.hts == null || txt(cell(row, m.hts)) !== '')){ rawE = prevE; filled = true; }
       else continue;
     }
@@ -519,7 +523,7 @@ CC.addTable = function(E, rows, name, opts){
     if(!filled && row.map(hnorm).join('|') === headText) continue;   // the header repeated on the next page: the entry above carries on
     if(!filled && /^page\b|^continued|^\(cont/i.test(rt)) continue;
     if(!filled && /total|grand|count|report|^end of/i.test(rt)){ note.totals++; prevE = null; continue; }
-    if(!filled && /^\d{2}-\d{7}-[A-Z0-9]{2}$/i.test(rt)){ note.iorRows = (note.iorRows || 0) + 1; prevE = null; continue; }   // an importer number, not an entry
+    if(!filled && (/^\d{2}-\d{7}-[A-Z0-9]{2}$/i.test(rt) || /^\d{6}-\d{5}$/.test(rt))){ note.iorRows = (note.iorRows || 0) + 1; prevE = null; continue; }   // an importer number, not an entry
     /* in a line report every real row has a tariff number; one with nothing but a number in the entry column is a section label */
     if(!filled && m.hts != null && !others){
       var ng = CC.normEntry(rawE);
@@ -549,6 +553,7 @@ CC.addTable = function(E, rows, name, opts){
     e.loose = false;
     var ty = typeCode(cell(row, m.type)); if(ty) e.types[ty] = 1;
     var iorCell = cell(row, m.ior), ior = CC.normIor(iorCell);
+    if(!ior && txt(iorCell) === '' && groupIor){ ior = groupIor; iorCell = groupIorShow; }   // under an importer label row
     if(ior){ e.iors[ior] = 1; if(!e.ior || (aceLike && !e.iorAce)){ e.ior = ior; e.iorShow = txt(iorCell); } if(aceLike) e.iorAce = ior; }
     var st2 = txt(cell(row, m.status)); if(st2){ e.status = st2; e.statuses[st2] = 1; }
     var ct = txt(cell(row, m.control)); if(ct){ if(ctlCode && ct === '1') ct = 'Trade (1)'; e.control = ct; e.controls[ct] = 1; }
@@ -567,7 +572,7 @@ CC.addTable = function(E, rows, name, opts){
     else if(lq != null){ e.liqs[lq] = 1; if(e.liq == null || lq < e.liq) e.liq = lq; }
     else if(txt(lqRaw) !== '') e.liqBad = txt(lqRaw).slice(0, 20);
     var rl = CC.parseDate(cell(row, m.reliq), true, dmy[m.reliq]); if(rl != null && (e.reliq == null || rl > e.reliq)) e.reliq = rl;
-    var pl = CC.parseDate(cell(row, m.liqPlan), true, dmy[m.liqPlan]); if(pl != null && (e.sched == null || pl > e.sched)){ e.sched = pl; if(!e.liqStatus){ e.liqStatus = 'Pending Liquidation (from the projected date)'; e.liqStatuses[e.liqStatus] = 1; } }
+    var pl = CC.parseDate(cell(row, m.liqPlan), true, dmy[m.liqPlan]); if(pl != null && (e.sched == null || pl > e.sched)){ e.sched = pl; if(!e.liqStatus && m.liqStatus == null){ e.liqStatus = 'Pending Liquidation (from the projected date)'; e.liqStatuses[e.liqStatus] = 1; } }
     if(ls){ e.liqStatuses[ls] = 1; if(!e.liqStatus || liqRank(ls) > liqRank(e.liqStatus)) e.liqStatus = ls; }
     var pr = txt(cell(row, m.protest)); if(pr){ e.protest = pr; e.protests[pr] = 1; }
     var dt = CC.parseDate(cell(row, m.date), true, dmy[m.date]); if(dt != null && (e.date == null || dt < e.date)) e.date = dt;
@@ -599,7 +604,8 @@ CC.addTable = function(E, rows, name, opts){
       }
       e.lineKeys[lk] = duty == null ? '' : String(duty);
       e.lines++; touched[ne.en] = 1;
-      var k = htsKind(hv);
+      var k = htsKind(hv), several = String(hv == null ? '' : hv).trim().split(/[\s,;\/|]+/).filter(function(x){ return /\d{4}/.test(x); }).length > 1;
+      if(several && k === 'ieepa') k = 'ieepa-other';   // the row's duty covers several tariff numbers: not counted as IEEPA duty
       if(!k){ for(var c = 0; c < row.length; c++){ if(c !== m.hts && htsKind(row[c], htsCols.indexOf(c) < 0) === 'ieepa'){ k = 'ieepa-other'; break; } } }
       if(isCh99(hv)){ e.ch99Lines++; if(val != null && val > 0) e.ch99Value = Math.max(e.ch99Value, val); }
       if(k){ note.ch99 = true; }   // r5 #3: a file only counts as showing IEEPA lines if it has at least one 9903.01/.02/.03 line
@@ -718,7 +724,8 @@ CC.analyze = function(E, opts){
   var anyLiq = false, anyLines = false, anyIor = false, filers = {};
   var anyCh99 = false, offs = {}, shifted = {};
   Object.keys(E).forEach(function(k){ if(CC.digitOk(k)) return; var f = k.slice(0, 3), o = (+k[10] - CC.checkDigit(k.slice(0, 10)) + 10) % 10; (offs[f] = offs[f] || {})[o] = (offs[f][o] || 0) + 1; });
-  Object.keys(offs).forEach(function(f){ var ks = Object.keys(offs[f]); if(ks.length === 1 && offs[f][ks[0]] >= 2) shifted[f] = +ks[0]; });   // CATAIR Appendix E step 6: +1 ... +9
+  var okFiler = {}; Object.keys(E).forEach(function(k){ if(CC.digitOk(k)) okFiler[k.slice(0, 3)] = 1; });
+  Object.keys(offs).forEach(function(f){ var ks = Object.keys(offs[f]); if(ks.length === 1 && offs[f][ks[0]] >= 2 && !okFiler[f]) shifted[f] = +ks[0]; });   // CATAIR Appendix E step 6: +1 ... +9
   Object.keys(E).forEach(function(k){ var e = E[k]; if(e.liqSeen) anyLiq = true; if(e.lines) anyLines = true; if(e.ior) anyIor = true; if(e.linesCh99) anyCh99 = true; filers[k.slice(0, 3)] = 1; });
   var noCh99 = anyLines && !anyCh99;   // a line report without a single Chapter 99 line: likely the wrong report (ES-002, or filtered), not 'no IEEPA duty'
   var list = Object.keys(E).sort().map(function(k){
@@ -791,6 +798,7 @@ CC.analyze = function(E, opts){
         if(route === 'ready' || route === 'fix' || route === 'verify') route = 'late';
         var pfrom = e.reliq != null && e.reliq > eff ? e.reliq : eff;
         protestBy = pfrom + CC.PROTEST;
+        iss.forEach(function(it){ if(it.code === 'protest' && it.level === 'block') it.text = 'Protest status "' + e.protest + '". The entry is past CAPE\'s 80 days, so CBP\'s "withdraw the protest and file in CAPE" only applied inside them; the protest may be the route that is left. Don\'t withdraw it; ask whoever filed it.'; });
         add(route === 'late' ? 'block' : 'info', 'late', 'Liquidated ' + CC.fmtDay(eff) + ', ' + days + ' days ago. CAPE only takes entries within 80 days of liquidation; CBP answers "ENTRY SUMMARY IS IN FINAL LIQUIDATION STATUS". Not through CAPE unless you are a Court of International Trade plaintiff with a reliquidation order (CAPE Phase 3).' +
           (protestBy >= today ? ' The 180-day protest period after ' + (pfrom === eff ? 'liquidation' : 'the reliquidation') + ' (19 U.S.C. 1514) runs to ' + CC.fmtDay(protestBy) + '; ask your broker or a trade attorney whether anything is worth filing.' : ''));
       } else if(adcvd){ add('warn', 'adcvd', 'AD/CVD entry, already liquidated. Kept in the file; CBP has said AD/CVD entries belong to later CAPE phases, so this one may come back on its own.'); }
@@ -809,7 +817,7 @@ CC.analyze = function(E, opts){
       add('warn', 'nodate', 'Your file says "' + e.liqStatus + '" but has no liquidation date' + (e.liqBad ? ' we can read ("' + e.liqBad + '")' : '') + ', so the 80 days can\'t be worked out. Kept in the file: if it is past them, CBP rejects only this entry. Look the date up in ACE.');
     } else {
       unk = true;
-      if(anyLiq) add('warn', 'noliq', e.liqBad ? 'The liquidation date "' + e.liqBad + '" can\'t be read, so its 80-day line isn\'t known. Kept in the file; if it is past the 80 days CBP rejects only this entry.' : 'This entry isn\'t in the report with liquidation dates you dropped, so its 80-day line isn\'t known. Kept in the file; if it is past the 80 days CBP rejects only this entry.');
+      if(anyLiq && !(e.lonely && !e.inData)) add('warn', 'noliq', e.liqBad ? 'The liquidation date "' + e.liqBad + '" can\'t be read, so its 80-day line isn\'t known. Kept in the file; if it is past the 80 days CBP rejects only this entry.' : 'This entry isn\'t in the report with liquidation dates you dropped, so its 80-day line isn\'t known. Kept in the file; if it is past the 80 days CBP rejects only this entry.');
     }
     var wh = types.filter(function(t){ return CC.WITHDRAWAL_TYPES[t]; });
     if(wh.length && route === 'ready') add('info', 'whse', 'Warehouse withdrawal (type ' + wh[0] + '): CAPE takes it; CBP pays the refund when the warehouse entry it came from liquidates or reliquidates (CSMS 69127837).');
@@ -947,7 +955,7 @@ CC.brokerEmail = function(res, who){
   lines.push('I checked our IEEPA entries for a CAPE refund declaration' + (who ? ' (' + who + ')' : '') + '. Here is where they stand as of ' + CC.fmtDay(s.today) + ':', '');
   if(s.routes.ready){
     var nx = ens('ready').filter(function(x){ return x.daysLeft != null; });
-    lines.push((n++) + '. Ready for CAPE now: ' + s.routes.ready + ' entr' + (s.routes.ready === 1 ? 'y' : 'ies') + (s.duty.ready ? ', ' + CC.money(s.duty.ready) + ' IEEPA duty' : '') + '. The upload file' + (s.files.length > 1 ? 's are' : ' is') + ' attached (' + s.files.length + ' CSV, "Entry Number" column, split by ' + (s.by === 'filer' ? 'filer code' : 'importer number') + ').');
+    lines.push((n++) + '. Ready for CAPE now: ' + s.routes.ready + ' entr' + (s.routes.ready === 1 ? 'y' : 'ies') + (s.duty.ready ? ', ' + CC.money(s.duty.ready) + ' IEEPA duty' + (L.filter(function(x){ return x.route === 'ready' && x.duty == null; }).length ? ' on the ' + L.filter(function(x){ return x.route === 'ready' && x.duty != null; }).length + ' whose tariff lines were in my report' : '') : '') + '. The upload file' + (s.files.length > 1 ? 's are' : ' is') + ' attached (' + s.files.length + ' CSV, "Entry Number" column, split by ' + (s.by === 'filer' ? 'filer code' : 'importer number') + ').');
     if(nx.length) lines.push('   ' + nx.length + ' of them are already liquidated; the first 80-day line is ' + CC.fmtDay(nx[0].deadline) + ' (' + CC.fmtEntry(nx[0].en) + ').');
     if(s.noIorFile) lines.push('   One file holds entries my report didn\'t give an importer number for; if they belong to different importers, it has to be split before upload.');
     if(s.by === 'ior' && s.filers.length > 1) lines.push('   If you upload from your broker account: these files are split by importer number and mix filer codes (' + s.filers.join(', ') + '); I can send them split by filer code instead.');
