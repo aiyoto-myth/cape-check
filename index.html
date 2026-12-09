@@ -196,7 +196,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
     <div class="who" role="radiogroup" aria-label="Who uploads the CAPE file">
       <b>Who uploads in ACE?</b>
       <label><input type="radio" name="by" value="ior" checked> The importer's own ACE account <small>(one file per importer number)</small></label>
-      <label><input type="radio" name="by" value="filer"> A customs broker's account <small>(one file per filer code)</small></label>
+      <label><input type="radio" name="by" value="filer"> A customs broker's account <small>(organizational broker account: one file per filer code)</small></label>
     </div>
     <ul class="files" id="fileList"></ul>
     <p class="privacy"><b>Your entry data stays on this computer.</b> The files are read inside your browser; no entry numbers, amounts or names are sent to us or anyone else. Our page counter gets usage counts only (for example how many entries, in ranges); if you came from a link in an email we sent, it knows which email's link it was. The check is kept in this browser so you can come back to it; <a href="#" id="forget">forget it</a> any time.</p>
@@ -412,7 +412,7 @@ var FIELDS = [
   ['liq', function(h){ return ((/liquidation|\bliq\b|liquidated/.test(h) && /date|\bdt\b/.test(h)) || /^date liquidated$/.test(h)) && !/reliquidation|extension|suspension|future|cycle|accelerat|reason|update|recon|reconciliation|change|notice|posting|projected|estimated|\best\b|scheduled|expected|anticipated/.test(h); }],
   ['liqStatus', function(h){ return /liquidation status/.test(h) && !/reliquidation/.test(h); }],
   ['protest', function(h){ return /protest status/.test(h) || h === 'protest'; }],
-  ['lineNo', function(h){ return /^(entry summary )?line number$|^line (no|nbr|num)$|^tariff ordinal( number)?$/.test(h); }],
+  ['lineNo', function(h){ return /^(entry summary )?line number$|^line (no|nbr|num)$/.test(h); }],   // "Tariff Ordinal" numbers tariffs within a line, not lines
   ['hts', function(h){ return (/\bhts\b|tariff number|harmonized|htsus/.test(h)) && !/description|case related|indicator|ordinal|count|sequence|rate|value|duty|first [246]\b/.test(h); }],
   ['duty', function(h){ return (/duty/.test(h) && /amount|amt|paid|\$/.test(h) && !/fee|tax|mpf|hmf|antidumping|countervailing|\bad\b|\bcvd?\b|rate|comp|total|entry summary|estimated|^line duty/.test(h)) || h === 'duty'; }],   // "Line Duty Amount" is the whole line's duty, repeated on each tariff row
   ['value', function(h){ return /goods value/.test(h) && !/^line goods value/.test(h); }],
@@ -453,6 +453,7 @@ CC.findHeader = function(rows){
 /* ---------- reading a table into per-entry facts ---------- */
 var HTS_RE = /\b9903\.?0([123])\.?(\d{2})\b/;
 function htsKind(v, strict){
+  if(typeof v === 'number' && v > 9903 && v < 9904) v = v.toFixed(4);   // 9903.0120 saved as a number reads 9903.012
   var s = String(v == null ? '' : v).replace(/\s/g, ''), m = strict ? /^9903\.0([123])\.(\d{2})/.exec(s) : HTS_RE.exec(s);
   if(!m && !strict){ var d = s.replace(/[.\-]/g, ''); m = /^99030([123])(\d{2})\d*$/.exec(d); }
   if(!m) return '';
@@ -502,6 +503,7 @@ CC.addTable = function(E, rows, name, opts){
   if(dmy[m.liq] || dmy[m.reliq] || dmy[m.date]){ dmy[m.liq] = dmy[m.reliq] = dmy[m.date] = true; note.dayFirst = true; }   // one file, one date order
   note.kind = isResult ? 'result' : m.hts != null ? 'lines' : (m.liq != null || m.liqStatus != null) ? 'header' : 'list';
   var hasLiq = m.liq != null || m.liqStatus != null || m.liqPlan != null;
+  var aceLike = /(^|\|)entry summary number(\||$)/.test(headText) && /(^|\|)(hts number full|liquidation status|entry type code|line tariff duty amount)(\||$)/.test(headText);
   var htsCols = []; (rows[hd.row] || []).forEach(function(h, ci){ var hn = hnorm(h); if(ci !== m.hts && /\bhts\b|tariff number|harmonized|htsus|chapter 99/.test(hn) && !/description|indicator|rate|value|duty|count/.test(hn)) htsCols.push(ci); });
   for(var r = hd.row + 1; r < rows.length; r++){
     var row = rows[r] || [], rawE = cell(row, m.entry), filled = false;
@@ -540,7 +542,8 @@ CC.addTable = function(E, rows, name, opts){
       continue;
     }
     if(!isResult) row.forEach(function(v, ci){ if(ci === m.entry) return; var tv = txt(v); if(tv.length > 8 && tv.length < 160 && CBP_ERR.test(tv)) e.prior.push({error: tv, status: '', file: name}); });   // CBP's error wording in a column whose name we didn't know
-    if(m.hts != null || m.liqStatus != null || m.type != null || m.status != null) e.inReport = true;   // looks like an ACE report; a list with a date or two may be hand-typed
+    if(aceLike) e.inReport = true;
+    if(m.hts != null || m.liq != null || m.liqStatus != null || m.type != null || m.status != null || m.ior != null) e.inData = true;   // seen with data about it (for stale CAPE results)   // ACE's own column names; a hand-made sheet with an HTS or type column isn't trusted with an odd check digit
     e.loose = false;
     var ty = typeCode(cell(row, m.type)); if(ty) e.types[ty] = 1;
     var iorCell = cell(row, m.ior), ior = CC.normIor(iorCell); if(ior && !e.ior){ e.ior = ior; e.iorShow = txt(iorCell); }
@@ -568,7 +571,7 @@ CC.addTable = function(E, rows, name, opts){
       var hv = cell(row, m.hts), duty = CC.parseMoney(cell(row, m.duty)), val = CC.parseMoney(cell(row, m.value));
       /* the same line read from two files is one line: same entry, same tariff number (first 8 digits), same position among its
          lines with that number. Amounts are not part of the key, so a corrected amount doesn't count twice (the first read wins). */
-      var h8 = txt(hv).replace(/\D/g, '').slice(0, 8), lnoT = txt(cell(row, m.lineNo)), lno = lnoT && /^\d+$/.test(lnoT) ? String(+lnoT) : lnoT;
+      var h8 = (typeof hv === 'number' && hv > 9903 && hv < 9904 ? hv.toFixed(4) : txt(hv)).replace(/\D/g, '').slice(0, 8), lnoT = txt(cell(row, m.lineNo)), lno = lnoT && /^\d+$/.test(lnoT) ? String(+lnoT) : lnoT;
       occ[ne.en + '|' + h8] = (occ[ne.en + '|' + h8] || 0) + 1;
       var nth = occ[ne.en + '|' + h8];
       /* the same line read twice: same tariff number and the same line number (001 = 1); when one file has line numbers and the
@@ -616,17 +619,19 @@ CC.scanText = function(text){
     if(!m[3] !== !m[5] && !(m[3] && m[3] !== m[5])) { /* one separator only: 112-00060025 */ }   // CBP strips separators anyway ("Dash is optional")
     var ne = CC.normEntry(m[2] + m[4] + m[6]); if(!ne || seen[ne.en]) continue;
     var ls0 = s.lastIndexOf('\n', m.index) + 1, line = s.slice(ls0, (s.indexOf('\n', m.index + 1) + 1 || s.length + 1) - 1).trim();
-    var plain = (!m[3] !== !m[5]) || (!m[3] && !m[5] && /^\d+$/.test(m[2]));   // one separator (an air waybill looks like 176-12345631) or 11 plain digits   // 11 digits, no dashes: could also be an importer number or a phone
-    if(plain){
+    var dashed = !!(m[3] && m[5]);   // 3-7-1 with both separators: the shape of an entry number, nothing else looks like it
+    if(!dashed){
       var before = s.slice(Math.max(ls0, m.index - 24), m.index + m[1].length);   // same line only
-      if(/IOR|IMPORTER|EIN|TAX ?ID|PHONE|TEL|FAX|ACCOUNT/.test(before)) continue;
+      if(/^\d+$/.test(m[2]) && !m[3] && !m[5] && /IOR|IMPORTER|EIN|TAX ?ID|PHONE|TEL|FAX|ACCOUNT/.test(before)) continue;
       var atStart = s.slice(ls0, m.index + m[1].length).trim() === '' && !(!m[3] !== !m[5]);   // first thing on its line (a table copied as text)
-      if(line.replace(/[^A-Z0-9]/g, '') !== ne.en && !atStart) ne.loose = true;   // inside a sentence: kept out of the file until checked
+      var onlyNumbers = line.replace(/[A-Z0-9]{3}[- ]?\d{7}[- ]?\d/g, '').replace(/[\s,;\t|]/g, '') === '';   // a line that is just a list of numbers
+      if(!atStart && !onlyNumbers) ne.loose = true;   // inside a sentence (an invoice or air waybill number looks alike): kept out until checked
     }
     seen[ne.en] = 1; out.push(ne);
   }
   /* a line of only 9 or 10 digits may be an entry number that lost its leading zeros, or a phone, an EIN, a tariff number: kept out of the file until checked */
-  s.split(/\r?\n/).forEach(function(l){ var t = l.trim(); if(/^\d{9,10}$/.test(t)){ var ne = CC.normEntry(t); if(ne && !seen[ne.en]){ ne.loose = true; seen[ne.en] = 1; out.push(ne); } } });
+  var lines9 = s.split(/\r?\n/).map(function(l){ return l.trim(); }), allNum = lines9.filter(Boolean).every(function(l){ return /^[\d\s,;-]+$/.test(l); });
+  lines9.forEach(function(t){ if(/^\d{9,10}$/.test(t)){ var ne = CC.normEntry(t); if(ne && !seen[ne.en]){ if(!(allNum && CC.digitOk(ne.en))) ne.loose = true; seen[ne.en] = 1; out.push(ne); } } });   // a column of numbers only, check digit right after the zeros come back: an entry list
   return out;
 };
 /* a pasted block copied from a spreadsheet (tabs) becomes a table; anything else is a list of entry numbers */
@@ -770,8 +775,8 @@ CC.analyze = function(E, opts){
       /* reliquidated inside the 80 days although the original is older: CBP's guide counts from the original liquidation, its error
          table says "liquidated/reliquidated". Kept in the file (only this entry would come back), flagged. */
       if(days > CC.WINDOW && e.reliq != null && e.reliq > eff && today - e.reliq <= CC.WINDOW){
-        protestBy = e.reliq + CC.PROTEST;
-        add('warn', 'reliq', 'Liquidated ' + CC.fmtDay(eff) + ' (' + days + ' days ago) and reliquidated ' + CC.fmtDay(e.reliq) + '. CBP\'s guide counts the 80 days from the original liquidation ("due to original liquidation date"), which closed ' + CC.fmtDay(deadline) + '; its error table says "liquidated/reliquidated". Kept in the file, since if CBP counts from the original only this entry comes back. The 180-day protest period after the reliquidation runs to ' + CC.fmtDay(protestBy) + '.');
+        protestBy = e.reliq + CC.PROTEST; reliqIn = true; var origLine = deadline; deadline = e.reliq + CC.WINDOW;
+        add('warn', 'reliq', 'Liquidated ' + CC.fmtDay(eff) + ' (' + days + ' days ago) and reliquidated ' + CC.fmtDay(e.reliq) + '. CBP\'s guide counts the 80 days from the original liquidation ("due to original liquidation date"), which closed ' + CC.fmtDay(origLine) + '; its error table says "liquidated/reliquidated". Kept in the file, since if CBP counts from the original only this entry comes back; the line shown is 80 days after the reliquidation. The 180-day protest period after the reliquidation runs to ' + CC.fmtDay(protestBy) + '.');
       } else if(days > CC.WINDOW){
         if(route === 'ready' || route === 'fix' || route === 'verify') route = 'late';
         var pfrom = e.reliq != null && e.reliq > eff ? e.reliq : eff;
@@ -810,7 +815,7 @@ CC.analyze = function(E, opts){
         (/cancelled|rejected entry summary/i.test(said) && has(e.statuses) && !some(e.statuses, REJ)) ||
         (/no ieepa hts/i.test(said) && e.ieepaLines > 0) ||
         (/protest on entry/i.test(said) && has(e.protests) && !some(e.protests, PROT)) ||
-        (/not found or archived/i.test(said) && e.inReport) ||
+        (/not found or archived/i.test(said) && e.inData) ||
         (/filer code not matching/i.test(said) && by === 'filer') ||
         (/account mismatch/i.test(said) && by === 'ior' && !!e.ior);
       add(x.group === 'retry' || stale ? 'info' : 'block', 'prior', 'Last upload: "' + (p.error || p.status) + '". ' + x.what + ' ' + (stale ? (/filer code|account mismatch/i.test(said) ? 'The files here are split by ' + (by === 'filer' ? 'filer code' : 'importer number') + ', so it is back in the file for the right account.' : 'Your newer report shows that has changed, so it is back in the file.') : x.todo));
@@ -1053,7 +1058,7 @@ function shareLink(){
 }
 var FUNNEL_EV = {'human':1, 'tool-start':1, 'check-done':1, 'cape-csv':1, 'pro-view':1, 'pro-limit':1, 'buy-click':1, 'bought-return':1, 'pro-unlocked':1, 'pro-gift':1, 'share-copy':1, 'result-file':1};
 var ALL_EV = ['human','file-noentries','file-unread-load','file-unread-type','file-unread-renamed','file-unread-bad','tool-start','file-csv','file-xlsx','file-unread','paste-used','sample-open','check-done','result-file','cape-csv','fix-csv','calendar','print-list','table-csv','broker-note','broker-copy',
-              'by-filer','urgent-shown','late-shown','wall-shown','limit-cape','limit-fix','limit-ics','limit-mail','limit-print','limit-table','sample-export','big-check','pro-view','pro-limit','buy-click','buy-life','bought-return','pro-unlocked','pro-notfound','pro-gift','share-copy','forget',
+              'by-filer','urgent-shown','late-shown','wall-shown','limit-cape','limit-fix','limit-ics','limit-mail','limit-print','limit-table','sample-export','big-check','pro-view','pro-limit','buy-click','buy-life','bought-return','pro-unlocked','pro-notfound','pro-gift','pro-ended','gift-nomatch','share-copy','forget',
               'u-start','u-result','u-export','u-wall','u-return','u-size-1','u-size-2','u-size-3-5','u-size-6-10','u-size-11-20','u-size-21-50','u-size-51+'];
 var ONCE = {}, QUEUE = [], SENDING = false, GC_READY = 0, HUSH = false;
 var SELFTEST = SRC.indexOf('selftest') === 0;   // self-tests send only "<event>.selftest*", never the real counts
@@ -1087,7 +1092,7 @@ function persistQ(dead){
 function adopted(){ if(!QSAVED) return false; try{ if(localStorage.getItem(QKEY) === null){ QUEUE.length = 0; QSAVED = false; SENDING = false; return true; } }catch(e){} return false; }
 window.addEventListener('pagehide', function(){
   if(!SELFTEST && QUEUE.length && window.goatcounter && window.goatcounter.count && !buying){
-    var top = QUEUE.filter(function(n){ return /^via-/.test(n); }).concat(QUEUE.filter(function(n){ return /^(bought-return|pro-unlocked|u-result|u-wall|check-done)(\.|$)/.test(n); })).slice(0, 4);
+    var top = QUEUE.filter(function(n){ return /^via-/.test(n); }).concat(QUEUE.filter(function(n){ return /^(bought-return|pro-unlocked|tool-start|u-start|u-result|u-wall|check-done)(\.|$)/.test(n); })).slice(0, 5);
     top.forEach(function(n){ try{ window.goatcounter.count({path: n, title: n, event: true}); if(PERSIST[n]) onceMark(n); }catch(e){} QUEUE.splice(QUEUE.indexOf(n), 1); });
   }
   persistQ(true);
@@ -1145,6 +1150,8 @@ function sentSize(n){
   var i = -1; U_BANDS.forEach(function(b, j){ if(b[1] === m[1]) i = j; });
   try{ var h = parseInt(localStorage.getItem('cc.u.size'), 10); if(!(h >= i)) localStorage.setItem('cc.u.size', String(i)); }catch(e){}
 }
+var HUMAN_Q = [], HUMAN_DONE = false;
+function onHuman(fn){ if(HUMAN_DONE){ fn(); return; } HUMAN_Q.push(fn); if(HUMAN_Q.length === 1){ var evs = ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchstart']; var h = function(){ if(HUMAN_DONE) return; HUMAN_DONE = true; evs.forEach(function(t){ window.removeEventListener(t, h, true); }); HUMAN_Q.splice(0).forEach(function(f){ try{ f(); }catch(e){} }); }; evs.forEach(function(t){ window.addEventListener(t, h, {capture: true, passive: true}); }); } }
 function dayOnce(key){ if(SELFTEST) return true; var d = uToday(); try{ if(+localStorage.getItem(key) === d) return false; localStorage.setItem(key, String(d)); }catch(e){} return true; }   // once per browser per day
 function uToday(){ var d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
 function uDay(own, atLoad){
@@ -1153,7 +1160,7 @@ function uDay(own, atLoad){
     var t = parseInt(localStorage.getItem('cc.u.day'), 10);
     if(!own){ if(atLoad) localStorage.removeItem('cc.u.day'); return; }
     if(!(t > 0)) localStorage.setItem('cc.u.day', String(uToday()));
-    else if(atLoad && t < uToday() && dayOnce('cc.u.ret')) uOnce('u-return');
+    else if(atLoad && t < uToday()) onHuman(function(){ if(dayOnce('cc.u.ret')) uOnce('u-return'); });   // a tab the browser restored by itself isn't a return: wait for a person
   }catch(e){}
 }
 
@@ -1425,7 +1432,7 @@ function unlock(){
   if(!v){ msg.innerHTML = '<span class="err">Type the email you paid with, or your gift code.</span>'; return; }
   if(v.indexOf('@') < 0){
     unlocking = true; msg.textContent = 'Checking…';
-    if(!window.crypto || !crypto.subtle){ msg.innerHTML = '<span class="err">This browser can\'t check codes. Try another browser.</span>'; return; }
+    if(!window.crypto || !crypto.subtle){ unlocking = false; msg.innerHTML = '<span class="err">This browser can\'t check codes. Try another browser.</span>'; return; }
     sha256hex(v.toUpperCase().replace(/\s+/g, '')).then(function(hx){ return giftAsk(hx).then(function(ok){ return [hx, ok]; }); }).then(function(x){
       unlocking = false;
       if(x[1]){ PRO = {gift: x[0].slice(0, 12)}; lsSet(PROKEY, PRO); track('pro-gift'); track('gift-' + x[0].slice(0, 8)); msg.textContent = ''; unlocked(); say('Pro unlocked.'); }
@@ -1528,7 +1535,16 @@ $('proKey').addEventListener('keydown', function(e){ if(e.key === 'Enter') unloc
 /* the line that moves every day */
 (function(){ var t = CC.today(); $('cutDay').textContent = CC.fmtDay(t - CC.WINDOW); $('rulesDate').textContent = CC.RULES_DATE; })();
 
-renderPro(); renderFiles();
+function recheck(){
+  if(SELFTEST || !PRO.email || Date.now() - (PRO.t || 0) < 3 * 864e5) return;
+  fetch(VERIFY_URL, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({app: APP_KEY, email: PRO.email})})
+    .then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+      if(!j || !j.ok) return;   // the checker didn't answer: leave Pro as it is
+      if(j.valid){ PRO.t = Date.now(); lsSet(PROKEY, PRO); return; }
+      PRO = {}; try{ localStorage.removeItem(PROKEY); }catch(e){} track('pro-ended'); renderPro(); if(RES) render();
+    }).catch(function(){});
+}
+renderPro(); renderFiles(); recheck();
 if(own()){ run(false); }
 var scrolled = false; window.addEventListener('wheel', function(){ scrolled = true; }, {passive: true}); window.addEventListener('touchmove', function(){ scrolled = true; }, {passive: true}); window.addEventListener('keydown', function(e){ if(/Page|Arrow|Space|End|Home/.test(e.key) || e.key === ' ') scrolled = true; });
 try{ var seenPro = false, proT = 0; new IntersectionObserver(function(es){ es.forEach(function(x){
@@ -1552,7 +1568,7 @@ if(GC_CODE){ var gs = document.createElement('script'); gs.async = true; gs.src 
   else if(via || af){ try{ q.delete('via'); q.delete('a'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q.toString() : '') + location.hash); }catch(e){} }
 })();
 /* "human": the first pointer move, scroll, tap or key on this visit. A mail scanner that opens the link fires via-<code> but not this. */
-(function(){ var done = false; function h(){ if(done) return; done = true; ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchstart'].forEach(function(t){ window.removeEventListener(t, h, true); }); trackOnce('human'); } ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchstart'].forEach(function(t){ window.addEventListener(t, h, {capture: true, passive: true}); }); })();
+if(VIA_EV) onHuman(function(){ trackOnce('human'); });   // only on the visit that came in on a link, so human.<code> / via-<code> compares like with like
 window.addEventListener('beforeprint', function(){ if(RES && !locked() && !S.sample) exported('print-list'); });
 window.addEventListener('storage', function(e){
   if(e.key === PROKEY){ PRO = lsGet(PROKEY, null) || {}; renderPro(); if(RES) render(); return; }
