@@ -12,6 +12,7 @@
 <meta property="og:url" content="https://samsbench.com/cape-check/">
 <meta property="og:image" content="https://samsbench.com/cape-check/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='5' fill='%23173a5e'/%3E%3Cpath d='M9 17l5 5 9-11' stroke='%23fff' stroke-width='3.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='24' cy='8' r='3.2' fill='%23b3261e'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Public+Sans:wght@400;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -247,7 +248,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
       <a class="btn red" id="buyLife" href="#" target="_top">Get Pro for $99</a>
       <p style="font-size:14px">Secure checkout by Whop, a payment company. Card, Apple Pay or PayPal, with a receipt for your books. Use the same email at checkout and here to unlock. Not a customs broker, not legal advice.</p>
       <label for="proKey"><b>Already bought? Enter the email you paid with, or a gift code.</b></label>
-      <div class="row" style="margin-top:6px"><input type="email" id="proKey" placeholder="you@company.com or gift code" style="flex:1 1 200px"><button class="btn ghost" id="btnUnlock" type="button">Unlock Pro</button></div>
+      <div class="row" style="margin-top:6px"><input type="text" id="proKey" autocomplete="email" placeholder="you@company.com or gift code" style="flex:1 1 200px"><button class="btn ghost" id="btnUnlock" type="button">Unlock Pro</button></div>
       <p id="proMsg" aria-live="polite"></p>
     </div>
   </div>
@@ -1408,9 +1409,12 @@ function renderTable(L){
          '<td data-l="Last day">' + (dl || '–') + '</td><td data-l="Liquidation">' + lq + '</td>' +
          '<td class="num" data-l="IEEPA duty">' + (x.duty != null ? money(x.duty) : x.lines ? 'on file' : '–') + '</td><td>' + iss + '</td></tr>';
   });
+  if(L && FILTER !== 'all' && show.length === 0 && list.length > 0){
+    h += '<tr class="locked-cta"><td colspan="6" style="text-align:center;padding:22px 14px;background:var(--amberBg)"><b>' + list.length.toLocaleString('en-US') + ' entr' + (list.length === 1 ? 'y' : 'ies') + ' in \'' + esc(CC.ROUTES[FILTER]) + '\' — unlock all entries and CAPE CSVs with Pro (' + esc(BUY.life.price) + ' once)</b><div style="margin-top:10px"><button class="btn red" type="button" data-go-pro="1">Unlock Pro (' + esc(BUY.life.price) + ' once)</button></div></td></tr>';
+  }
   h += '</tbody></table>';
   if(!L && list.length > 1500) h += '<p>Showing the first 1,500 of ' + list.length + '. Every entry is in the files and the spreadsheet.</p>';
-  if(L && FILTER !== 'all' && show.length < list.length) h += '<p><b>' + (list.length - show.length) + ' more in "' + esc(CC.ROUTES[FILTER]) + '"</b> open with Pro.</p>';
+  if(L && FILTER !== 'all' && show.length > 0 && show.length < list.length) h += '<p><b>' + (list.length - show.length) + ' more in "' + esc(CC.ROUTES[FILTER]) + '"</b> open with Pro.</p>';
   $('tableWrap').innerHTML = h;
   var mb = $('moreBox');
   if(L){
@@ -1544,10 +1548,11 @@ function pasteIn(t){
 }
 document.querySelectorAll('input[name=by]').forEach(function(r){ if(r.value === S.by) r.checked = true; r.addEventListener('change', function(){ S.by = this.value; if(S.by === 'filer' && !S.sample) trackOnce('by-filer'); save(); run(false); }); });
 document.addEventListener('click', function(e){
-  var t = e.target.closest ? e.target.closest('[data-dl],[data-f],#clearAll,#forget,#moreBuy,#shareBtn,#buyLife') : null;
+  var t = e.target.closest ? e.target.closest('[data-dl],[data-f],[data-go-pro],#clearAll,#forget,#moreBuy,#shareBtn,#buyLife') : null;
   if(!t) return;
   if(t.hasAttribute('data-dl')){ deliver(t.getAttribute('data-dl'), +t.getAttribute('data-i') || 0); return; }
   if(t.hasAttribute('data-f')){ FILTER = t.getAttribute('data-f'); renderFilters(); renderTable(locked()); return; }
+  if(t.hasAttribute('data-go-pro')){ e.preventDefault(); scrolled = true; $('proSec').scrollIntoView({behavior: 'smooth'}); return; }
   if(t.id === 'buyLife'){ buyClick(e, t); return; }
   e.preventDefault();
   if(t.id === 'clearAll' && S.sample){ leaveSample(); renderFiles(); run(false); if(!RES) $('res').hidden = true; say(Object.keys(S.E).length ? 'Back to your own check.' : 'Sample closed.'); return; }
