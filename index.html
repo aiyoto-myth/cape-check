@@ -778,9 +778,7 @@ CC.analyze = function(E, opts){
   opts = opts || {};
   var today = opts.today != null ? opts.today : CC.today(), by = opts.by === 'filer' ? 'filer' : 'ior';
   var anyLiq = false, anyLines = false, anyIor = false, filers = {};
-  var anyCh99 = false, offs = {}, shifted = {};
-  Object.keys(E).forEach(function(k){ if(CC.digitOk(k)) return; var f = k.slice(0, 3), o = (+k[10] - CC.checkDigit(k.slice(0, 10)) + 10) % 10; (offs[f] = offs[f] || {})[o] = (offs[f][o] || 0) + 1; });
-  var okFiler = {}; Object.keys(E).forEach(function(k){ if(CC.digitOk(k)) okFiler[k.slice(0, 3)] = 1; });
+  var anyCh99 = false;
   /* no "shifted check digit" guess: a mistyped filer code (B1O for B10) shifts every number by the same amount too (red team r11) */   // CATAIR Appendix E step 6: +1 ... +9
   Object.keys(E).forEach(function(k){ var e = E[k]; if(e.liqSeen) anyLiq = true; if(e.lines) anyLines = true; if(e.ior) anyIor = true; if(e.linesCh99) anyCh99 = true; filers[k.slice(0, 3)] = 1; });
   var noCh99 = anyLines && !anyCh99;   // a line report without a single Chapter 99 line: likely the wrong report (ES-002, or filtered), not 'no IEEPA duty'
@@ -911,8 +909,7 @@ CC.analyze = function(E, opts){
       if(route === 'ready' || route === 'fix') route = 'verify';
       add('block', 'iormix', 'Your files give this entry different importer numbers (' + Object.keys(e.iors).join(' / ') + '). An entry in the wrong importer\'s file gets that whole file rejected ("Account Mismatch"), so it is kept out until the number is checked in ACE.');
     }
-    if(!CC.digitOk(e.en) && shifted[e.en.slice(0, 3)]){ add('warn', 'digit', 'The last digit is ' + shifted[e.en.slice(0, 3)] + ' more than CBP\'s formula gives, the same as your other entries from filer ' + e.en.slice(0, 3) + '. CATAIR Appendix E lets some filers use a shifted check digit, so it is kept in the file.'); }
-    else if(!CC.digitOk(e.en)){
+    if(!CC.digitOk(e.en)){
       /* a number that came out of an ACE report exists in ACE (some high-volume filers are allowed a shifted check digit): warn only.
          One that was typed, pasted or came from a list may be a typo, and a number ACE can't find rejects the whole file: kept out. */
       if(e.inReport && !e.fixed) add('warn', 'digit', 'The last digit isn\'t the check digit CBP\'s formula gives (' + CC.checkDigit(e.en.slice(0, 10)) + '). It came from your ACE report, so it is kept in the file (some high-volume filers are allowed a shifted check digit); if the report was edited by hand, compare it with the 7501.');
@@ -1145,10 +1142,11 @@ var FUNNEL_EV = {'human':1, 'tool-start':1, 'check-done':1, 'cape-csv':1, 'pro-v
 var ALL_EV = ['human','file-noentries','file-unread-load','file-unread-type','file-unread-renamed','file-unread-bad','tool-start','file-csv','file-xlsx','file-unread','paste-used','sample-open','check-done','result-file','cape-csv','fix-csv','calendar','print-list','table-csv','broker-note','broker-copy',
               'by-filer','urgent-shown','late-shown','wall-shown','limit-cape','limit-fix','limit-ics','limit-mail','limit-print','limit-table','sample-export','big-check','pro-view','pro-limit','buy-click','buy-life','bought-return','pro-unlocked','pro-notfound','pro-gift','pro-ended','gift-nomatch','share-copy','forget',
               'u-start','u-result','u-export','u-wall','u-return','u-size-1','u-size-2','u-size-3-5','u-size-6-10','u-size-11-20','u-size-21-50','u-size-51+'];
-var ONCE = {}, QUEUE = [], SENDING = false, GC_READY = 0, HUSH = false;
+var ONCE = {}, QUEUE = [], SENDING = false, GC_READY = 0, GC_WAIT = 0, HUSH = false;
 var SELFTEST = SRC.indexOf('selftest') === 0;   // self-tests send only "<event>.selftest*", never the real counts
 function track(name){
   try{
+    if(QUEUE.length >= 200) return;
     if(SELFTEST){ if(name.indexOf('via-') !== 0) name = name + '.' + SRC; QUEUE.push(name); drain(); return; }
     if(SRC && FUNNEL_EV[name]) QUEUE.push(name + '.' + SRC);
     QUEUE.push(name); persistQ(); drain();
@@ -1158,7 +1156,7 @@ function track(name){
 var BUYING = false;   // the buy click sends its own hits; the queue waits
 function drain(){
   if(BUYING || SENDING || !QUEUE.length) return;
-  if(!(window.goatcounter && window.goatcounter.count)){ SENDING = true; setTimeout(function(){ SENDING = false; drain(); }, 400); return; }
+  if(!(window.goatcounter && window.goatcounter.count)){ if(++GC_WAIT > 60) return; SENDING = true; setTimeout(function(){ SENDING = false; drain(); }, 400); return; }
   if(!GC_READY){ GC_READY = Date.now(); }
   if(Date.now() - GC_READY < 1500){ SENDING = true; setTimeout(function(){ SENDING = false; drain(); }, 1500 - (Date.now() - GC_READY)); return; }
   if(adopted()) return;
@@ -1175,15 +1173,18 @@ function persistQ(dead){
   try{ if(QUEUE.length){ localStorage.setItem(QKEY, JSON.stringify({t: Date.now(), dead: !!dead, q: QUEUE.slice(0, 120)})); QSAVED = true; } else if(QSAVED){ localStorage.removeItem(QKEY); QSAVED = false; } }catch(e){}
 }
 function adopted(){ if(!QSAVED) return false; try{ if(localStorage.getItem(QKEY) === null){ QUEUE.length = 0; QSAVED = false; SENDING = false; return true; } }catch(e){} return false; }
+var qBeat = 0;
+function startBeat(){ if(!qBeat) qBeat = setInterval(function(){ if(QUEUE.length && !adopted()) persistQ(); }, 30000); }
+startBeat();
 window.addEventListener('pagehide', function(){
+  clearInterval(qBeat); qBeat = 0;
   if(!SELFTEST && QUEUE.length && window.goatcounter && window.goatcounter.count && !buying){
     var top = QUEUE.filter(function(n){ return /^via-/.test(n); }).concat(QUEUE.filter(function(n){ return /^(bought-return|pro-unlocked|tool-start|u-start|u-result|u-wall|check-done)(\.|$)/.test(n); })).slice(0, 5);
     top.forEach(function(n){ try{ window.goatcounter.count({path: n, title: n, event: true}); if(PERSIST[n]) onceMark(n); }catch(e){} QUEUE.splice(QUEUE.indexOf(n), 1); });
   }
   persistQ(true);
 });
-window.addEventListener('pageshow', function(e){ if(e.persisted){ adopted(); persistQ(); } });   // back from the cache: alive again, unless another page took the hits
-setInterval(function(){ if(QUEUE.length && !adopted()) persistQ(); }, 30000);   // heartbeat
+window.addEventListener('pageshow', function(e){ if(e.persisted){ adopted(); persistQ(); startBeat(); } });   // back from the cache: alive again, unless another page took the hits
 var RESTORED_SZ = -1;
 (function(){
   if(SELFTEST) return;
@@ -1342,6 +1343,7 @@ function readAll(fs){
   }, Promise.resolve()).then(function(){
     var got = 0;
     all.forEach(function(t){ var nt = CC.addTable(S.E, t.rows, t.name, t.opts); S.notes.push(nt); got += nt.entries; });
+    if(S.notes.length > 50) S.notes = S.notes.slice(-50);
     if(got){ trackOnce('tool-start'); uOnce('u-start'); }
     else if(all.length) trackOnce('file-noentries');   // a file that opened but held no entry numbers: likely the wrong report
     afterInput(got > 0);
@@ -1511,8 +1513,8 @@ function deliver(kind, i){
   if(!RES) return;
   if(locked()){ gate('limit-' + kind); return; }
   var s = RES.sum, stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-  if(kind === 'cape'){ var f = s.files[i]; download(CC.fileName(f, 'ready', s.today, S.by), CC.capeCsv(f.entries)); exported('cape-csv'); say('Saved. Upload it in ACE → CAPE → File Uploads.'); }
-  else if(kind === 'fix'){ var g = s.fixFiles[i]; download(CC.fileName(g, 'fix', s.today, S.by), CC.capeCsv(g.entries)); exported('fix-csv'); }
+  if(kind === 'cape'){ var f = s.files[i]; if(!f) return; download(CC.fileName(f, 'ready', s.today, S.by), CC.capeCsv(f.entries)); exported('cape-csv'); say('Saved. Upload it in ACE → CAPE → File Uploads.'); }
+  else if(kind === 'fix'){ var g = s.fixFiles[i]; if(!g) return; download(CC.fileName(g, 'fix', s.today, S.by), CC.capeCsv(g.entries)); exported('fix-csv'); }
   else if(kind === 'ics'){ var c = CC.ics(RES.list, s.today, stamp); if(c){ download('CAPE_deadlines_' + CC.isoDay(s.today) + '.ics', c, 'text/calendar'); exported('calendar'); } }
   else if(kind === 'table'){ download('CAPE_entry_list_' + CC.isoDay(s.today) + '.csv', CC.tableCsv(RES)); exported('table-csv'); }
   else if(kind === 'print'){ FILTER = 'all'; SEARCH = ''; if($('entrySearch')) $('entrySearch').value = ''; renderFilters(); renderTable(false); exported('print-list'); setTimeout(function(){ window.print(); }, 50); }
@@ -1617,7 +1619,7 @@ function pasteIn(t){
     CC.addFound(S.E, found, 'pasted entry numbers');
     note = {name: 'pasted entry numbers', kind: found.length ? 'list' : 'unknown', entries: found.length, rows: found.length, bad: CC.missedLines(t, found).map(function(l){ return l.slice(0, 30); })};
   }
-  S.notes.push(note); trackOnce('paste-used');
+  S.notes.push(note); if(S.notes.length > 50) S.notes = S.notes.slice(-50); trackOnce('paste-used');
   if(note.entries){ trackOnce('tool-start'); uOnce('u-start'); }
   afterInput(note.entries > 0);
 }
@@ -1647,7 +1649,7 @@ document.addEventListener('click', function(e){
 });
 $('mailCopy').addEventListener('click', function(){
   var t = $('mailText');
-  (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(function(){ say('Copied. Paste it into an email and attach the CSV file(s).'); }, function(){ t.select(); document.execCommand('copy'); say('Copied.'); });
+  (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(function(){ say('Copied. Paste it into an email and attach the CSV file(s).'); }, function(){ try{ t.select(); document.execCommand('copy'); say('Copied.'); }catch(e){ say('Select the text to copy.'); } });
   if(S.sample) trackOnce('sample-export'); else { trackOnce('broker-copy'); uOnce('u-export'); }
 });
 $('mailClose').addEventListener('click', function(){ try{ $('mailDlg').close(); }catch(e){ $('mailDlg').removeAttribute('open'); } });
@@ -1669,13 +1671,16 @@ function recheck(){
 }
 renderPro(); renderFiles(); recheck();
 if(own()){ run(false); }
-var scrolled = false; window.addEventListener('wheel', function(){ scrolled = true; }, {passive: true}); window.addEventListener('touchmove', function(){ scrolled = true; }, {passive: true}); window.addEventListener('keydown', function(e){ if(/Page|Arrow|Space|End|Home/.test(e.key) || e.key === ' ') scrolled = true; });
-try{ var seenPro = false, proT = 0; new IntersectionObserver(function(es){ es.forEach(function(x){
+var scrolled = false;
+function markScrolled(){ if(scrolled) return; scrolled = true; window.removeEventListener('wheel', markScrolled); window.removeEventListener('touchmove', markScrolled); window.removeEventListener('keydown', onScrollKey); }
+function onScrollKey(e){ if(/Page|Arrow|Space|End|Home/.test(e.key) || e.key === ' ') markScrolled(); }
+window.addEventListener('wheel', markScrolled, {passive: true}); window.addEventListener('touchmove', markScrolled, {passive: true}); window.addEventListener('keydown', onScrollKey);
+try{ if(!isPro()){ var seenPro = false, proT = 0, proObs = new IntersectionObserver(function(es){ es.forEach(function(x){
   clearTimeout(proT);
-  if(x.isIntersecting && !seenPro && !isPro()) proT = setTimeout(function(){ if(!scrolled) return; seenPro = true; if(dayOnce('cc.pv')) track('pro-view'); }, 2000);
-}); }, {threshold: 0.4}).observe($('proSec')); }catch(e){}
+  if(x.isIntersecting && !seenPro && !isPro()) proT = setTimeout(function(){ if(!scrolled) return; seenPro = true; if(dayOnce('cc.pv')) track('pro-view'); proObs.disconnect(); }, 2000);
+}); }, {threshold: 0.4}); proObs.observe($('proSec')); } }catch(e){}
 if(SELFTEST){ window.goatcounter = window.goatcounter || {}; window.goatcounter.no_onload = true; }   // a self-test is not a visit: only the tagged events
-if(GC_CODE){ var gs = document.createElement('script'); gs.async = true; gs.src = '//gc.zgo.at/count.js'; gs.setAttribute('data-goatcounter', 'https://' + GC_CODE + '.goatcounter.com/count'); document.head.appendChild(gs); }
+if(GC_CODE){ var gs = document.createElement('script'); gs.async = true; gs.src = '//gc.zgo.at/count.js'; gs.setAttribute('data-goatcounter', 'https://' + GC_CODE + '.goatcounter.com/count'); gs.onload = function(){ GC_WAIT = 0; drain(); }; document.head.appendChild(gs); }
 (function(){
   var q = new URLSearchParams(location.search);
   var via = (q.get('via') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 20), af = (q.get('a') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
