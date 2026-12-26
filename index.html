@@ -33,13 +33,18 @@ h3{font-weight:800;font-size:19px}
 p{margin:.55em 0}
 a{color:var(--navy2)}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+main:focus{outline:none}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.skip-link{position:absolute;left:-9999px;top:8px;z-index:100;background:var(--navy);color:#fff;padding:10px 16px;border:2px solid var(--ink);border-radius:4px;font-weight:700;text-decoration:none}
+.skip-link:focus{left:12px}
+::placeholder{color:#495462;opacity:1}
 .mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-weight:500;letter-spacing:.01em}
 .wrap{max-width:1080px;margin:0 auto;padding:0 16px}
 header.top{border-bottom:2px solid var(--ink);background:var(--card)}
-header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px}
-.brand{font-family:Archivo,sans-serif;font-weight:900;font-size:20px;letter-spacing:.02em;text-decoration:none;color:var(--ink)}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding-top:4px;padding-bottom:4px}
+.brand{display:inline-flex;align-items:center;min-height:44px;font-family:Archivo,sans-serif;font-weight:900;font-size:20px;letter-spacing:.02em;text-decoration:none;color:var(--ink)}
 .brand span{color:var(--stamp)}
-.top small{font-size:14px;color:var(--ink2)}
+.top small{font-size:14px;color:var(--ink2);line-height:1.35}
 
 /* hero: the line that moves every day */
 .hero{padding:34px 0 26px}
@@ -55,23 +60,27 @@ header.top .wrap{display:flex;align-items:center;justify-content:space-between;g
 .folder:before{content:"ACE REPORTS";position:absolute;left:-2px;top:-30px;height:30px;padding:5px 16px 0;background:var(--manila);border:2px solid var(--ink);border-bottom:none;border-radius:8px 8px 0 0;font:800 13px/1.5 Archivo,sans-serif;letter-spacing:.08em}
 .drop{border:2px dashed var(--ink2);border-radius:6px;background:#fbf3dc;padding:26px 16px;text-align:center;cursor:pointer;transition:background .15s}
 .drop.over{background:#fff7e0;border-color:var(--navy)}
-.drop h3{font-size:22px}
+.drop h2,.drop h3{font-size:22px}
 .drop p{margin:6px 0 0}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:9px 16px;border-radius:4px;border:2px solid var(--ink);background:var(--navy);color:#fff;font:700 16px/1.2 "Public Sans",sans-serif;cursor:pointer;text-decoration:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border-radius:4px;border:2px solid var(--ink);background:var(--navy);color:#fff;font:700 16px/1.2 "Public Sans",sans-serif;cursor:pointer;text-decoration:none;transition:background .12s,transform .12s}
 .btn:hover{background:var(--navy2)}
 .btn.ghost{background:var(--card);color:var(--ink)}
-.btn.ghost:hover{background:#fff}
-.btn.red{background:var(--stamp)}
-.btn[disabled],.btn.locked{opacity:1;background:#d9dcd5;color:#2b333c;border-style:dashed;cursor:pointer}
+.btn.ghost:hover{background:#e7ecf2}
+.btn.red{background:var(--stamp);box-shadow:3px 3px 0 var(--ink)}
+.btn.red:hover{background:#8f1c16}
+.btn.red:active{transform:translate(1px,1px);box-shadow:2px 2px 0 var(--ink)}
+.btn[disabled],.btn.locked{opacity:1;background:#d9dcd5;color:#2b333c;border-style:dashed;box-shadow:none;cursor:pointer}
+.btn[disabled]:hover,.btn.locked:hover{background:#cfd4cc}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .what{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
 .what div{background:#fbf3dc;border:1px solid var(--manila2);border-radius:4px;padding:10px 12px;font-size:15px}
 .what b{display:block;font-family:Archivo,sans-serif;font-size:16px}
 details.paste{margin-top:14px}
-details.paste summary{cursor:pointer;font-weight:700}
+details.paste summary{cursor:pointer;font-weight:700;padding:10px 4px;min-height:44px;line-height:1.4}
 textarea{width:100%;min-height:120px;font:14px/1.45 "IBM Plex Mono",monospace;border:2px solid var(--ink2);border-radius:4px;padding:8px;background:#fff;color:var(--ink)}
-.who{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:15px}
-.who label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.who{margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;font-size:15px}
+.who label{display:inline-flex;gap:8px;align-items:flex-start;cursor:pointer;min-height:44px;padding:8px 0;line-height:1.35}
+.who input[type=radio]{width:18px;height:18px;margin:2px 0 0;flex:0 0 auto;accent-color:var(--navy)}
 .files{margin:12px 0 0;padding:0;list-style:none;font-size:15px}
 .files li{padding:6px 0;border-top:1px solid var(--manila2)}
 .files li b{font-family:"IBM Plex Mono",monospace;font-weight:600}
@@ -102,12 +111,14 @@ section.res{padding:30px 0 10px}
 .filters{display:flex;flex-wrap:wrap;gap:6px;margin:0}
 .tablebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:18px 0 8px}
 .searchbox{display:flex;align-items:center;gap:6px;flex:1 1 240px;max-width:360px}
-.searchbox input{flex:1 1 160px;min-width:0;min-height:38px;padding:6px 10px;font-size:14px}
-.searchbox .btn{min-height:38px;padding:5px 10px;font-size:14px}
+.searchbox input{flex:1 1 160px;min-width:0;min-height:44px;padding:8px 10px;font-size:16px}
+.searchbox .btn{min-height:44px;padding:8px 12px;font-size:15px}
 .samplebar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;background:var(--amberBg);border:2px solid var(--ink);border-radius:4px;padding:12px 14px;margin:0 0 16px;font-size:15px}
-.samplebar .btn{min-height:38px;padding:6px 12px;font-size:14px}
-.chip{border:2px solid var(--ink);background:var(--card);border-radius:999px;padding:5px 12px;font:600 14px/1.2 "Public Sans",sans-serif;cursor:pointer;min-height:36px;color:var(--ink)}
+.samplebar .btn{min-height:44px;padding:8px 14px;font-size:15px}
+.chip{border:2px solid var(--ink);background:var(--card);border-radius:999px;padding:8px 14px;font:600 14px/1.2 "Public Sans",sans-serif;cursor:pointer;min-height:44px;color:var(--ink)}
+.chip:hover{background:#e7ecf2}
 .chip[aria-pressed="true"]{background:var(--ink);color:#fff}
+.chip[aria-pressed="true"]:hover{background:var(--navy)}
 table.ents{width:100%;border-collapse:collapse;background:var(--card);border:2px solid var(--ink);font-size:15px}
 .ents th{background:var(--ink);color:#fff;text-align:left;font:700 13px/1.3 Archivo,sans-serif;letter-spacing:.05em;text-transform:uppercase;padding:8px}
 .ents td{border-top:1px solid var(--line);padding:9px 8px;vertical-align:top}
@@ -126,22 +137,26 @@ table.ents{width:100%;border-collapse:collapse;background:var(--card);border:2px
 
 /* pro */
 section.pro{padding:30px 0}
-.proBox{display:grid;grid-template-columns:1.2fr 1fr;gap:18px;background:var(--card);border:2px solid var(--ink);border-radius:4px;padding:20px;box-shadow:6px 6px 0 var(--navy)}
+.proBox{display:grid;grid-template-columns:1.2fr 1fr;gap:22px;background:var(--card);border:2px solid var(--ink);border-radius:4px;padding:22px;box-shadow:6px 6px 0 var(--navy)}
 .price{font:900 46px/1 Archivo,sans-serif;font-stretch:85%}
 .proBox ul{margin:8px 0;padding-left:20px}
+#buyLife{width:100%;font-size:17px;padding:12px 18px}
+.proUnlock{border-top:1px solid var(--line2);margin-top:16px;padding-top:14px}
 input[type=email],input[type=text]{min-height:44px;border:2px solid var(--ink2);border-radius:4px;padding:8px 10px;font:16px "Public Sans",sans-serif;background:#fff;color:var(--ink)}
 section.facts{padding:16px 0 30px}
 .factgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .factgrid > div{background:var(--card);border:1px solid var(--line2);border-radius:4px;padding:14px 16px;font-size:15px}
-.factgrid h3{margin-bottom:6px}
+.factgrid h2,.factgrid h3{font-size:19px;margin-bottom:6px}
 .factgrid ul{margin:6px 0;padding-left:20px}
 footer.site{border-top:2px solid var(--ink);padding:20px 0 40px;font-size:15px;background:var(--card)}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:4px;max-width:92vw;transition:transform .25s;z-index:9;font-weight:600}
-#toast.on{transform:translateX(-50%) translateY(0)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(120px);visibility:hidden;pointer-events:none;background:var(--ink);color:#fff;padding:10px 16px;border-radius:4px;max-width:92vw;transition:transform .25s,visibility 0s linear .25s;z-index:9;font-weight:600}
+#toast.on{transform:translateX(-50%) translateY(0);visibility:visible;pointer-events:auto;transition:transform .25s,visibility 0s linear 0s}
 .mailbox{width:100%;min-height:260px;font:14px/1.5 "IBM Plex Mono",monospace}
 dialog{border:2px solid var(--ink);border-radius:4px;max-width:760px;width:calc(100vw - 32px);padding:18px;background:var(--card);color:var(--ink)}
+dialog h2{font-size:21px;margin-bottom:6px}
 dialog::backdrop{background:rgba(20,32,46,.55)}
 @media (max-width:760px){
+  header.top .wrap{flex-wrap:wrap;padding-top:6px;padding-bottom:8px;gap:2px 12px}
   .tally{grid-template-columns:1fr 1fr}
   .what{grid-template-columns:1fr}
   .proBox,.factgrid{grid-template-columns:1fr}
@@ -155,6 +170,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
   .ents td[data-l]:before{content:attr(data-l) ": ";font-weight:700;font-family:"Public Sans",sans-serif}
   .searchbox{max-width:none;width:100%}
 }
+@media (prefers-reduced-motion:reduce){*,::before,::after{scroll-behavior:auto!important;transition-duration:.01ms!important}}
 @media print{
   header.top,.hero,.folder,.filters,section.pro,section.facts,footer.site,.deliver .dl,.deliver .howup,#toast,.noprint{display:none!important}
   body{background:#fff;font-size:11pt}
@@ -169,8 +185,9 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <header class="top"><div class="wrap"><a class="brand" href="#">CAPE<span>·</span>CHECK</a><small>For importers and the brokers who file for them · Not affiliated with U.S. Customs and Border Protection</small></div></header>
-<main>
+<main id="main-content" tabindex="-1">
 <section class="hero"><div class="wrap">
   <h1>Your IEEPA refund file, checked before CBP sees it.</h1>
   <p class="lede">Drop the ES-003 report you pulled from ACE. You get the CAPE upload file, every entry sorted by its 80-day deadline, and the entries your report shows CBP would reject, each with the reason (CBP's own error list wherever it applies). Your entry data never leaves your browser.</p>
@@ -180,16 +197,16 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
   </div>
 </div></section>
 
-<section><div class="wrap">
+<section aria-labelledby="dropTitle"><div class="wrap">
   <div class="folder" id="folder">
     <div class="drop" id="drop">
-      <h3>Drop your ACE report here</h3>
+      <h2 id="dropTitle">Drop your ACE report here</h2>
       <p>Excel or CSV, as ACE exports it. Several files at once is fine: they are joined by entry number. <b>Free for up to 5 entries</b>; $99 once for more.</p>
       <div class="row" style="justify-content:center;margin-top:12px">
         <button class="btn" id="pick" type="button">Choose files</button>
         <button class="btn ghost" id="sampleBtn" type="button">Try a sample report</button>
       </div>
-      <input type="file" id="file" multiple accept=".csv,.xlsx,.xls,.txt,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      <input type="file" id="file" aria-label="Choose ACE report files" multiple accept=".csv,.xlsx,.xls,.txt,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
     </div>
     <div class="what">
       <div><b>ES-003 line report</b>Entry Summary Line Tariff Details. Its HTS lines show which entries carry 9903.01 / 9903.02 duty and how much.</div>
@@ -198,20 +215,21 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
     </div>
     <details class="paste" id="pasteBox">
       <summary>No report? Paste entry numbers or a block copied from Excel</summary>
+      <label for="paste" class="sr-only">Paste entry numbers or rows copied from Excel</label>
       <textarea id="paste" placeholder="ABC-1234567-8&#10;ABC12345675&#10;…or copy the columns straight from your broker's spreadsheet, headers included"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn" id="pasteGo" type="button">Check these</button></div>
     </details>
     <div class="who" role="radiogroup" aria-label="Who uploads the CAPE file">
       <b>Who uploads in ACE?</b>
-      <label><input type="radio" name="by" value="ior" checked> The importer's own ACE account <small>(one file per importer number)</small></label>
-      <label><input type="radio" name="by" value="filer"> A customs broker's account <small>(organizational broker account: one file per filer code)</small></label>
+      <label><input type="radio" name="by" value="ior" checked><span>The importer's own ACE account <small>(one file per importer number)</small></span></label>
+      <label><input type="radio" name="by" value="filer"><span>A customs broker's account <small>(organizational broker account: one file per filer code)</small></span></label>
     </div>
-    <ul class="files" id="fileList"></ul>
+    <ul class="files" id="fileList" aria-live="polite"></ul>
     <p class="privacy"><b>Your entry data stays on this computer.</b> The files are read inside your browser; no entry numbers, amounts or names are sent to us or anyone else. Our page counter gets usage counts only (for example how many entries, in ranges); if you came from a link in an email we sent, it knows which email's link it was. The check is kept in this browser so you can come back to it; <a href="#" id="forget">forget it</a> any time.</p>
   </div>
 </div></section>
 
-<section class="res" id="res" hidden><div class="wrap">
+<section class="res" id="res" aria-labelledby="resTitle" hidden><div class="wrap">
   <div class="printhead"><h2>CAPE Check: entry list</h2><p id="printMeta"></p></div>
   <div class="samplebar noprint" id="sampleBar" hidden>
     <span><b>Sample report loaded</b> (15 made-up entries) — every download and feature is unlocked here to try.</span>
@@ -221,7 +239,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
     </span>
   </div>
   <h2 id="resTitle">Where your entries stand</h2>
-  <p id="resSub"></p>
+  <p id="resSub" aria-live="polite"></p>
   <div class="tally" id="tally"></div>
   <div class="next" id="next" hidden></div>
   <div class="deliver" id="deliver">
@@ -240,7 +258,8 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
   <div class="tablebar noprint">
     <div class="filters" id="filters" role="group" aria-label="Show entries"></div>
     <div class="searchbox">
-      <input type="text" id="entrySearch" placeholder="Search entry #, IOR, or reason…" aria-label="Search entries by number, importer, or reason">
+      <label for="entrySearch" class="sr-only">Search entries by number, importer, or reason</label>
+      <input type="text" id="entrySearch" placeholder="Search entry #, IOR, or reason…">
       <button class="btn ghost" id="searchClear" type="button" hidden>Clear</button>
     </div>
   </div>
@@ -248,10 +267,10 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
   <div class="more" id="moreBox" hidden></div>
 </div></section>
 
-<section class="pro" id="proSec"><div class="wrap">
+<section class="pro" id="proSec" aria-labelledby="proTitle"><div class="wrap">
   <div class="proBox">
     <div>
-      <h2>Pro: every entry, every file</h2>
+      <h2 id="proTitle">Pro: every entry, every file</h2>
       <p>Up to <b><span id="freeN">5</span> entries that can still go to CAPE</b>, everything is free, files included (entries past the 80 days or without IEEPA duty don't count). With more, free shows the totals and your 5 most urgent entries; Pro opens every entry and every file, for as many importers as you have:</p>
       <ul>
         <li>The CAPE upload CSV for every importer number (or filer code), split at 9,999 entries, soonest deadline first.</li>
@@ -260,24 +279,26 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
         <li>The note to your customs broker, written out with the entry numbers.</li>
         <li>Your last CAPE result explained, entry by entry; the ones worth sending again go back in the upload file.</li>
       </ul>
-      <div id="proState"></div>
+      <div id="proState" aria-live="polite"></div>
     </div>
     <div id="proBuy">
       <div><span class="price" id="pLife">$99</span> once</div>
       <p>One payment. Use it again after your next CAPE result, or for the next importer.</p>
       <a class="btn red" id="buyLife" href="#" target="_blank" rel="noopener noreferrer">Get Pro for $99</a>
       <p style="font-size:14px">Secure checkout by Whop, a payment company. Card, Apple Pay or PayPal, with a receipt for your books. Use the same email at checkout and here to unlock. 30-day refund if it doesn't help — just email <a href="mailto:sam@samsbench.com">sam@samsbench.com</a>. Not a customs broker, not legal advice.</p>
-      <label for="proKey"><b>Already bought? Enter the email you paid with, or a gift code.</b></label>
-      <div class="row" style="margin-top:6px"><input type="text" id="proKey" autocomplete="email" placeholder="you@company.com or gift code" style="flex:1 1 200px"><button class="btn ghost" id="btnUnlock" type="button">Unlock Pro</button></div>
-      <p id="proMsg" aria-live="polite"></p>
+      <div class="proUnlock">
+        <label for="proKey"><b>Already bought? Enter the email you paid with, or a gift code.</b></label>
+        <div class="row" style="margin-top:6px"><input type="text" id="proKey" autocomplete="email" placeholder="you@company.com or gift code" style="flex:1 1 200px"><button class="btn ghost" id="btnUnlock" type="button">Unlock Pro</button></div>
+        <p id="proMsg" aria-live="polite"></p>
+      </div>
     </div>
   </div>
 </div></section>
 
-<section class="facts"><div class="wrap">
+<section class="facts" aria-label="What CAPE Check checks and limitations"><div class="wrap">
   <div class="factgrid">
     <div>
-      <h3>What the check looks at</h3>
+      <h2>What the check looks at</h2>
       <ul>
         <li>Liquidation date and status: unliquidated, set to liquidate, inside the 80 days (with the last day), or past them.</li>
         <li>IEEPA lines (9903.01, 9903.02) and their duty; Section 122 lines (9903.03) are not refunded through CAPE.</li>
@@ -287,7 +308,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
       </ul>
     </div>
     <div>
-      <h3>What it doesn't do</h3>
+      <h2>What it doesn't do</h2>
       <ul>
         <li>It doesn't log in to ACE or file anything. Only the importer of record or the broker who filed the entries can upload a CAPE declaration.</li>
         <li>It can't see what isn't in your report: AD/CVD suspensions, statement payments, drawback claims and reconciliation files show up in CBP's own validation.</li>
@@ -302,14 +323,15 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
   <p>CAPE Check is made by Sam's Bench · <a href="https://samsbench.com/">All tools at samsbench.com</a> · <a href="#" id="shareBtn">Copy a link to pass on</a></p>
   <p class="sb-contact" style="margin:10px 0 0;font-size:14px">Questions or refunds: <a href="mailto:sam@samsbench.com">sam@samsbench.com</a> · <a href="https://samsbench.com/privacy/">Privacy</a> · <a href="https://samsbench.com/terms/">Terms</a> · <a href="https://samsbench.com/refund/">Refunds (30 days)</a></p>
 </div></footer>
-<dialog id="mailDlg">
-  <h3>Note to your customs broker</h3>
+<dialog id="mailDlg" aria-labelledby="mailDlgTitle">
+  <h2 id="mailDlgTitle">Note to your customs broker</h2>
   <p>Copy it into an email and attach the CSV file(s). Edit anything you like.</p>
+  <label for="mailText" class="sr-only">Draft email text for your customs broker</label>
   <textarea class="mailbox" id="mailText"></textarea>
   <div class="row" style="margin-top:10px"><button class="btn" id="mailCopy" type="button">Copy</button><button class="btn ghost" id="mailClose" type="button">Close</button></div>
 </dialog>
-<dialog id="addDlg">
-  <h3>A check is already saved here</h3>
+<dialog id="addDlg" aria-labelledby="addDlgTitle">
+  <h2 id="addDlgTitle">A check is already saved here</h2>
   <p>This browser has a check of <b id="addN"></b> (<span id="addFrom"></span>). What should the new files do?</p>
   <div class="row"><button class="btn" id="addAdd" type="button">Add them to it</button><button class="btn ghost" id="addNew" type="button">Start a new check</button><button class="btn ghost" id="addCancel" type="button">Cancel</button></div>
   <p style="font-size:14px">A new check replaces the saved one once it has entries in it.</p>
@@ -1394,21 +1416,21 @@ function renderDeliver(L){
   if(L) note += '<p class="err">' + live().toLocaleString('en-US') + ' of your entries can still go to CAPE. Free covers ' + FREE_N + '; the files below open with Pro.</p>';
   $('delNote').innerHTML = note;
   files.forEach(function(f, i){
-    h += '<button class="btn' + (L ? ' locked' : '') + '" data-dl="cape" data-i="' + i + '" type="button">⬇ ' + esc(CC.fileName(f, 'ready', s.today, S.by)) + '<small>' + f.entries.length.toLocaleString('en-US') + ' entr' + (f.entries.length === 1 ? 'y' : 'ies') + (f.key ? ' · ' + (S.by === 'filer' ? 'filer ' + esc(f.key) : 'importer ' + esc(CC.fmtIor(f.key))) : '') + (f.duty ? ' · ' + money(f.duty) : '') + '</small></button>';
+    h += '<button class="btn' + (L ? ' locked' : '') + '" data-dl="cape" data-i="' + i + '" type="button"><span><span aria-hidden="true">⬇</span> ' + esc(CC.fileName(f, 'ready', s.today, S.by)) + '</span><small>' + f.entries.length.toLocaleString('en-US') + ' entr' + (f.entries.length === 1 ? 'y' : 'ies') + (f.key ? ' · ' + (S.by === 'filer' ? 'filer ' + esc(f.key) : 'importer ' + esc(CC.fmtIor(f.key))) : '') + (f.duty ? ' · ' + money(f.duty) : '') + '</small></button>';
   });
   fx.forEach(function(f, i){
-    h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="fix" data-i="' + i + '" type="button">⬇ After the fix: ' + f.entries.length.toLocaleString('en-US') + ' entr' + (f.entries.length === 1 ? 'y' : 'ies') + '<small>Upload once your broker has corrected them</small></button>';
+    h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="fix" data-i="' + i + '" type="button"><span><span aria-hidden="true">⬇</span> After the fix: ' + f.entries.length.toLocaleString('en-US') + ' entr' + (f.entries.length === 1 ? 'y' : 'ies') + '</span><small>Upload once your broker has corrected them</small></button>';
   });
   var hasCal = RES.list.some(function(x){ return (x.route === 'ready' || x.route === 'fix' || x.route === 'verify' || x.route === 'wait') && (x.daysLeft != null || (x.deadline != null && x.deadline >= s.today)); });
-  if(hasCal) h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="ics" type="button">📅 Deadlines to your calendar<small>Each 80-day line, reminder a week before</small></button>';
-  h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="mail" type="button">✉ Note to your customs broker<small>Written out with the entry numbers</small></button>';
-  h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="print" type="button">🖨 Print the entry list<small>Or save it as PDF</small></button>';
-  h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="table" type="button">⬇ Entry list as a spreadsheet<small>Every entry, status and reason</small></button>';
+  if(hasCal) h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="ics" type="button"><span><span aria-hidden="true">📅</span> Deadlines to your calendar</span><small>Each 80-day line, reminder a week before</small></button>';
+  h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="mail" type="button"><span><span aria-hidden="true">✉</span> Note to your customs broker</span><small>Written out with the entry numbers</small></button>';
+  h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="print" type="button"><span><span aria-hidden="true">🖨</span> Print the entry list</span><small>Or save it as PDF</small></button>';
+  h += '<button class="btn ghost' + (L ? ' locked' : '') + '" data-dl="table" type="button"><span><span aria-hidden="true">⬇</span> Entry list as a spreadsheet</span><small>Every entry, status and reason</small></button>';
   $('dl').innerHTML = h;
 }
 function renderFilters(){
-  var R = RES.sum.routes, h = '<button class="chip" data-f="all" aria-pressed="' + (FILTER === 'all') + '">All ' + RES.sum.n + '</button>';
-  Object.keys(CC.ROUTES).forEach(function(r){ if(R[r]) h += '<button class="chip" data-f="' + r + '" aria-pressed="' + (FILTER === r) + '">' + esc(CC.ROUTES[r]) + ' ' + R[r] + '</button>'; });
+  var R = RES.sum.routes, h = '<button class="chip" type="button" data-f="all" aria-pressed="' + (FILTER === 'all') + '">All ' + RES.sum.n + '</button>';
+  Object.keys(CC.ROUTES).forEach(function(r){ if(R[r]) h += '<button class="chip" type="button" data-f="' + r + '" aria-pressed="' + (FILTER === r) + '">' + esc(CC.ROUTES[r]) + ' ' + R[r] + '</button>'; });
   $('filters').innerHTML = h;
 }
 /* the free view: the 5 entries with the fewest days left, whatever their route; then the list order */
@@ -1430,7 +1452,7 @@ function renderTable(L){
   var freeSet = L ? freeFive().filter(function(x){ return FILTER === 'all' || x.route === FILTER; }) : null;
   var show = L ? (q ? freeSet.filter(function(x){ return matchSearch(x, q); }) : freeSet) : list;
   if($('searchClear')) $('searchClear').hidden = !q;
-  var h = '<table class="ents"><thead><tr><th>Entry</th><th>What to do</th><th>Last day for CAPE</th><th>Liquidation</th><th>IEEPA duty</th><th>Why</th></tr></thead><tbody>';
+  var h = '<table class="ents"><caption class="sr-only">CAPE eligibility check results by entry</caption><thead><tr><th scope="col">Entry</th><th scope="col">What to do</th><th scope="col">Last day for CAPE</th><th scope="col">Liquidation</th><th scope="col">IEEPA duty</th><th scope="col">Why</th></tr></thead><tbody>';
   show.slice(0, 1500).forEach(function(x){
     var dl = '';
     if(x.daysLeft != null) dl = '<span class="mono">' + CC.fmtDay(x.deadline) + '</span><br><span class="days' + (x.daysLeft <= CC.URGENT ? ' hot' : '') + '">' + (x.daysLeft === 0 ? 'last day' : x.daysLeft + ' day' + (x.daysLeft === 1 ? '' : 's') + ' left') + '</span>';
@@ -1562,7 +1584,7 @@ var drop = $('drop');
 ['dragleave', 'drop'].forEach(function(t){ document.addEventListener(t, function(e){ e.preventDefault(); if(t === 'drop' || e.target === drop || !e.relatedTarget) drop.classList.remove('over'); }); });
 document.addEventListener('drop', function(e){ if(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) takeFiles(e.dataTransfer.files); });
 $('pick').addEventListener('click', function(){ $('file').click(); });
-drop.addEventListener('click', function(e){ if(e.target === drop || (e.target.tagName === 'H3' || e.target.tagName === 'P') && drop.contains(e.target)) $('file').click(); });
+drop.addEventListener('click', function(e){ if(e.target === drop || (e.target.tagName === 'H2' || e.target.tagName === 'H3' || e.target.tagName === 'P') && drop.contains(e.target)) $('file').click(); });
 $('file').addEventListener('change', function(){ takeFiles(this.files); this.value = ''; });
 $('sampleBtn').addEventListener('click', function(e){
   e.stopPropagation();
