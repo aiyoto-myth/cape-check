@@ -183,6 +183,7 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
 }
 .printhead{display:none}
 </style>
+<style id="paused-1230">#buyLife,#pLifeRow,#buyNote{display:none!important}</style>
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -282,10 +283,10 @@ dialog::backdrop{background:rgba(20,32,46,.55)}
       <div id="proState" aria-live="polite"></div>
     </div>
     <div id="proBuy">
-      <div><span class="price" id="pLife">$99</span> once</div>
+      <div id="pLifeRow"><span class="price" id="pLife">$99</span> once</div><p><b>Pro is not taking new orders right now.</b> The free check above still works.</p>
       <p>One payment. Use it again after your next CAPE result, or for the next importer.</p>
       <a class="btn red" id="buyLife" href="#" target="_blank" rel="noopener noreferrer">Get Pro for $99</a>
-      <p style="font-size:14px">Secure checkout by Whop, a payment company. Card, Apple Pay or PayPal, with a receipt for your books. Use the same email at checkout and here to unlock. 30-day refund if it doesn't help — just email <a href="mailto:sam@samsbench.com">sam@samsbench.com</a>. Not a customs broker, not legal advice.</p>
+      <p id="buyNote" style="font-size:14px">Secure checkout by Whop, a payment company. Card, Apple Pay or PayPal, with a receipt for your books. Use the same email at checkout and here to unlock. 30-day refund if it doesn't help — just email <a href="mailto:sam@samsbench.com">sam@samsbench.com</a>. Not a customs broker, not legal advice.</p>
       <div class="proUnlock">
         <label for="proKey"><b>Already bought? Enter the email you paid with, or a gift code.</b></label>
         <div class="row" style="margin-top:6px"><input type="text" id="proKey" autocomplete="email" placeholder="you@company.com or gift code" style="flex:1 1 200px"><button class="btn ghost" id="btnUnlock" type="button">Unlock Pro</button></div>
